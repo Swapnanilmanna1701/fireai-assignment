@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "android",
+    "tests",
+    "src/api-mobile-build",
+    "playwright.config.ts",
+    "vitest.config.ts"
+  ]
+}

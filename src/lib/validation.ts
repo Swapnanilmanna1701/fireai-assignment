@@ -1,0 +1,48 @@
+import { z } from "zod";
+import { istToday } from "./rules";
+export const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === s;
+  }, "Enter a valid date");
+export const pastDate = dateSchema.refine(
+  (s) => s >= "2000-01-01" && s <= istToday(),
+  "Use a date from 2000 through today",
+);
+export const money = z.coerce
+  .number()
+  .int("Use whole rupees")
+  .min(0)
+  .max(10000000);
+export const paymentSchema = z.object({
+  amount: money.refine((n) => n > 0, "Enter an amount greater than zero"),
+  paid_on: pastDate,
+  mode: z.enum(["cash", "upi", "bank"]),
+  reference: z.string().max(200).default(""),
+  note: z.string().max(1000).default(""),
+});
+export const importSchema = z
+  .object({
+    apartment_name: z.string().trim().min(1).max(150),
+    flat_number: z.string().trim().min(1).max(50),
+    resident_name: z.string().trim().max(150).default(""),
+    phone: z.string().trim().max(30).default(""),
+    email: z.union([z.email(), z.literal("")]).default(""),
+    room_type: z.string().trim().min(1).max(80),
+    allotted_rent: z.preprocess(
+      (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+      money,
+    ),
+    start_date: pastDate,
+  })
+  .superRefine((v, ctx) => {
+    if (v.resident_name && !/^\+?[\d\s()-]{7,30}$/.test(v.phone))
+      ctx.addIssue({
+        code: "custom",
+        path: ["phone"],
+        message: "An occupied unit needs a valid phone number",
+      });
+  });
+export type ImportRow = z.infer<typeof importSchema>;

@@ -1,0 +1,51 @@
+-- All fictional fixtures stay in the temporary database; never run on owner data.
+create or replace function today_ist() returns date language sql stable as $$ select date '2026-01-06' $$;
+insert into auth.users(id) values('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
+insert into app_users(user_id,role) values('00000000-0000-4000-8000-000000000001','owner');
+create function pg_temp.must_fail(statement text,expected text) returns void language plpgsql as $$ declare failed boolean=false;begin begin execute statement;exception when others then if position(lower(expected) in lower(sqlerrm))=0 then raise exception 'Unexpected error: % (wanted %)',sqlerrm,expected;end if;failed=true;end;if not failed then raise exception 'Expected failure: %',statement;end if;end $$;
+set role anon;
+select pg_temp.must_fail('select * from units','permission denied');
+select pg_temp.must_fail('select create_unit(''T'',''1'',''Small unit'',1000,''2026-01-01'')','permission denied');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+do $$ begin assert (select count(*)=0 from settings),'Unapproved user can read settings';end $$;
+select pg_temp.must_fail('select create_unit(''T'',''1'',''Small unit'',1000,''2026-01-01'')','Access denied');
+set request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
+select pg_temp.must_fail('insert into apartments(name) values(''Forbidden direct insert'')','permission denied');
+select create_unit('Test property','T1','3BHK',10000,'2026-01-01') as unit_id \gset
+select move_in(:'unit_id','Test resident','9000000000','','2026-01-01',10000,0);
+select id as record_id from rent_records where unit_id=:'unit_id' \gset
+select ensure_rents();select ensure_rents();
+do $$ begin assert (select count(*)=1 from rent_records),'Duplicate rent records';assert (select count(*)=0 from vacancies where end_date is null),'Move-in did not close vacancy';end $$;
+select save_payment(:'record_id',5000,'2026-01-05','upi','','','00000000-0000-4000-8000-000000000010') as payment_id \gset
+select save_payment(:'record_id',5000,'2026-01-05','upi','','','00000000-0000-4000-8000-000000000010');
+do $$ begin assert (select count(*)=1 from payments),'Payment retry duplicated a receipt';assert (select balance=5000 and status='Overdue' from v_unit_month_status),'Part-paid status is incorrect';end $$;
+select pg_temp.must_fail(format('select save_payment(%L,6000,''2026-01-06'',''cash'','''','''',gen_random_uuid())',:'record_id'),'exceeds the balance');
+select pg_temp.must_fail(format('select edit_rent_record(%L,4000)',:'record_id'),'less than payments');
+select pg_temp.must_fail(format('select void_payment(%L,null)',:'payment_id'),'reason is required');
+select void_payment(:'payment_id','Wrong amount');
+do $$ begin assert (select balance=10000 from v_unit_month_status),'Void did not restore balance';assert (select count(*)=1 from payments),'Payment was deleted';assert (select count(*)>0 from audit_log where table_name='payments' and action='UPDATE'),'No payment audit';end $$;
+select schedule_rent(:'unit_id',12000);
+do $$ begin assert (select amount_due=10000 from rent_records),'Changing rent rewrote history';end $$;
+select move_out(:'unit_id','2026-01-06');
+do $$ begin assert (select count(*)=1 from vacancies where end_date is null),'Vacancy was not started';assert (select count(*)=1 from rent_records),'Move-out removed current rent';end $$;
+select import_units('[{"apartment_name":"Test property","flat_number":"T1","room_type":"Small unit","allotted_rent":8000,"start_date":"2026-01-01"},{"apartment_name":"Test property","flat_number":"T2","room_type":"Small unit","allotted_rent":8000,"start_date":"2026-01-01"}]');
+do $$ begin assert (select count(*)=2 from units),'Duplicate import should keep only the valid new row';end $$;
+reset role;
+create or replace function today_ist() returns date language sql stable as $$ select date '2026-02-07' $$;
+set role authenticated;
+select ensure_rents();
+do $$ begin assert (select flagged_at is not null from vacancies where unit_id=(select id from units where flat_number='T1') and end_date is null),'Day-16 vacancy not flagged';assert (select count(*)=1 from rent_records),'Vacant unit received new rent';end $$;
+select move_in(:'unit_id','Next test resident','9000000001','','2026-02-07',12000,0);
+select ensure_rents();
+do $$ begin assert (select count(*)=2 from rent_records),'New tenancy has no immediate rent record';assert (select amount_due=10000 from rent_records where month='2026-01-01'),'Historical rent changed';assert (select amount_due=12000 from rent_records where month='2026-02-01'),'New rent snapshot is wrong';assert (select days_vacant=32 and estimated_loss=10667 from vacancies where start_date='2026-01-06'),'Vacancy history is incorrect';end $$;
+select pg_temp.must_fail('delete from payments','permission denied');
+select pg_temp.must_fail('select claim_notification(''x'',''email'',array[''overdue''])','permission denied');
+reset role;
+set role service_role;
+set request.jwt.claim.role='service_role';
+select claim_notification('daily:email:2026-02-07','email',array['overdue']);
+select claim_notification('daily:email:2026-02-07','email',array['overdue']);
+do $$ begin assert (select count(*)=1 from notification_log),'Duplicate notification claim';end $$;
+reset role;

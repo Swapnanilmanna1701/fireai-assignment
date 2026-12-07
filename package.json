@@ -1,0 +1,51 @@
+{
+  "name": "bhara",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build:mobile": "node scripts/build-mobile.mjs",
+    "android:sync": "npm run build:mobile && cap sync android",
+    "test:db": "node scripts/test-database.mjs"
+  },
+  "dependencies": {
+    "next": "16.3.2",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "@supabase/supabase-js": "2.108.2",
+    "recharts": "3.8.1",
+    "zod": "4.4.3",
+    "react-hook-form": "7.65.0",
+    "@hookform/resolvers": "5.2.2",
+    "lucide-react": "1.31.0",
+    "@radix-ui/react-dialog": "1.1.23",
+    "clsx": "2.1.1",
+    "tailwind-merge": "3.3.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "26.2.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "vitest": "4.1.11",
+    "tailwindcss": "4.3.3",
+    "@tailwindcss/postcss": "4.3.3",
+    "playwright": "1.63.0"
+  },
+  "optionalDependencies": {
+    "web-push": "latest",
+    "nodemailer": "latest",
+    "@capacitor/android": "latest",
+    "@capacitor/push-notifications": "latest",
+    "@types/web-push": "latest",
+    "@types/nodemailer": "latest",
+    "@capacitor/cli": "latest",
+    "@capacitor/core": "latest"
+  },
+  "type": "module"
+}
