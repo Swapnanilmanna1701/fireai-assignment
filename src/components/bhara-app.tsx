@@ -33,7 +33,10 @@ import {
   Mail,
   Smartphone,
 } from "lucide-react";
-import type { Session } from "@supabase/supabase-js";
+import { useWorkspaceAuth } from "@/lib/use-workspace-auth";
+import { can } from "@/lib/rbac";
+import { AccessSettings } from "./access-settings";
+import { AuthForm } from "./auth-form";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import {
@@ -164,9 +167,14 @@ function PropertyArt() {
 }
 export default function BharaApp() {
   const sessionId = useRef<string | null>(null);
-  const [data, setData] = useState<Data>(emptyData);
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(!supabase);
+  const auth = useWorkspaceAuth();
+  const { session, role } = auth;
+  const accessKey =
+    auth.status === "authorized" ? `${session!.user.id}:${role}` : null;
+  sessionId.current = accessKey;
+  const [storedData, setData] = useState<Data>(emptyData);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const data = accessKey && loadedFor === accessKey ? storedData : emptyData;
   const [tab, setTab] = useState<Tab>("Home");
   const [month, setMonth] = useState(monthOf(istToday()));
   const [apartment, setApartment] = useState("");
@@ -180,37 +188,40 @@ export default function BharaApp() {
   const [range, setRange] = useState("12");
   const refresh = useCallback(async () => {
     const owner = sessionId.current;
+    if (!owner) return;
     setBusy(true);
     try {
       const fresh = await loadData();
       if (sessionId.current === owner) {
         setData(fresh);
+        setLoadedFor(owner);
         setError("");
       }
     } catch (e) {
-      if (sessionId.current === owner) setError((e as Error).message);
+      if (sessionId.current === owner) {
+        setData(emptyData);
+        setLoadedFor(null);
+        setError((e as Error).message);
+        void auth.refreshAccess();
+      }
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [auth.refreshAccess]);
   useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setError(error.message);
-      sessionId.current = data.session?.user.id ?? null;
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_e, s) => {
-      if (sessionId.current !== s?.user.id) setData(emptyData);
-      sessionId.current = s?.user.id ?? null;
-      setSession(s);
-    });
-    return () => listener.subscription.unsubscribe();
-  }, []);
-  useEffect(() => {
-    if (session) void refresh();
-  }, [session, refresh]);
+    setModal(null);
+    setError("");
+    setNotice("");
+    if (accessKey) void refresh();
+    else {
+      setData(emptyData);
+      setLoadedFor(null);
+      setTab("Home");
+      setApartment("");
+      setSearch("");
+      setStatus("All");
+    }
+  }, [accessKey, refresh]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     update();
@@ -261,6 +272,10 @@ export default function BharaApp() {
     await refresh();
   }
   function open(m: Modal) {
+    if (supabase && m?.kind === "settings" && !can(role, "settings")) {
+      setError("Only the owner can change workspace settings.");
+      return;
+    }
     setModal(!supabase && m?.kind !== "install" ? { kind: "setup" } : m);
   }
   function changeMonth(delta: number) {
@@ -365,14 +380,46 @@ export default function BharaApp() {
       setBusy(false);
     }
   }
-  if (!authReady)
+  if (supabase && auth.status === "checking")
     return (
       <div className="loading">
         <img src="/icon.svg" alt={ui.bhara} />
         <p>{ui.openingYourSpace}</p>
       </div>
     );
-  if (supabase && !session)
+  if (supabase && (auth.status === "blocked" || auth.status === "error"))
+    return (
+      <div className="login">
+        <div className="login-form">
+          <Brand />
+          <h2>
+            {auth.status === "blocked"
+              ? "Workspace access required"
+              : "Could not verify access"}
+          </h2>
+          <p className="error" role="alert">
+            {auth.message}
+          </p>
+          <div className="button-row">
+            <Button onClick={auth.refreshAccess}>Check access again</Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void auth.signOut().catch((e) => setError(e.message))
+              }
+            >
+              Sign out
+            </Button>
+          </div>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  if (supabase && auth.status === "signed-out")
     return (
       <div className="login">
         <div className="login-brand">
@@ -395,46 +442,7 @@ export default function BharaApp() {
           <div className="mobile-brand">
             <Brand />
           </div>
-          <span className="eyebrow">{ui.welcomeHome}</span>
-          <h2>{ui.goodToHaveYouBack}</h2>
-          <p className="muted">{ui.signInToYourPrivateRentalWorkspace}</p>
-          <Form
-            label={ui.signIn}
-            onSubmit={async (f) => {
-              const { error } = await supabase!.auth.signInWithPassword({
-                email: String(f.get("email")),
-                password: String(f.get("password")),
-              });
-              if (error) throw error;
-            }}
-          >
-            <Field label={ui.emailAddress}>
-              <input
-                type="email"
-                name="email"
-                required
-                autoComplete="username"
-                placeholder={ui.youExampleCom}
-              />
-            </Field>
-            <Field label={ui.password}>
-              <input
-                type="password"
-                name="password"
-                required
-                autoComplete="current-password"
-              />
-            </Field>
-          </Form>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <p className="secure-note">
-            <ShieldCheck size={16} />
-            {ui.privateAccessForTheOwnerAndAdministrator}
-          </p>
+          <AuthForm message={auth.message} />
         </div>
       </div>
     );
@@ -486,7 +494,9 @@ export default function BharaApp() {
             {session?.user.email?.slice(0, 1).toUpperCase() ?? "O"}
           </div>
           <div>
-            <strong>{ui.ownerWorkspace}</strong>
+            <strong>
+              {role === "admin" ? "Administrator workspace" : ui.ownerWorkspace}
+            </strong>
             <span>{ui.privateSecure}</span>
           </div>
           {session && (
@@ -494,8 +504,11 @@ export default function BharaApp() {
               aria-label={ui.signOut}
               className="icon-button"
               onClick={async () => {
-                const { error } = await supabase!.auth.signOut();
-                if (error) setError(error.message);
+                try {
+                  await auth.signOut();
+                } catch (error) {
+                  setError((error as Error).message);
+                }
               }}
             >
               <LogOut size={17} />
@@ -1070,6 +1083,15 @@ export default function BharaApp() {
           )}
           {tab === "Settings" && (
             <div className="settings-grid">
+              {can(role, "access") && (
+                <AccessSettings
+                  currentUserId={session!.user.id}
+                  onChanged={async () => {
+                    await auth.refreshAccess();
+                    await refresh();
+                  }}
+                />
+              )}
               <section className="panel">
                 <div className="section-heading">
                   <div>
@@ -1125,6 +1147,7 @@ export default function BharaApp() {
                 <div className="button-row">
                   <Button
                     variant="secondary"
+                    disabled={!!supabase && !can(role, "settings")}
                     onClick={() => open({ kind: "settings" })}
                   >
                     <SlidersHorizontal size={16} />
@@ -1132,7 +1155,7 @@ export default function BharaApp() {
                   </Button>
                   <Button
                     variant="ghost"
-                    disabled={busy || !session}
+                    disabled={busy || !can(role, "notifications")}
                     onClick={testAlerts}
                   >
                     {ui.sendTestAlert}
@@ -1153,7 +1176,7 @@ export default function BharaApp() {
                 <div className="button-row">
                   <Button
                     variant="secondary"
-                    disabled={!session}
+                    disabled={!can(role, "notifications")}
                     onClick={enablePush}
                   >
                     {ui.enableNotifications}
@@ -1197,7 +1220,7 @@ export default function BharaApp() {
                   </span>
                   <Button
                     variant="secondary"
-                    disabled={!session}
+                    disabled={!can(role, "backup")}
                     onClick={async () => {
                       try {
                         const fresh = await rpc("backup_data", {});

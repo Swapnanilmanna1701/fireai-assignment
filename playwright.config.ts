@@ -13,7 +13,9 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       NEXT_PUBLIC_SUPABASE_URL: "https://bhara-test.supabase.co",
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-publishable-key",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
+      SUPABASE_SERVICE_ROLE_KEY: "",
     },
   },
 });

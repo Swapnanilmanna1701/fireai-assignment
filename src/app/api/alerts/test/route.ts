@@ -1,4 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { authorizeRequest } from "@/lib/server-auth";
+import { AccessError } from "@/lib/rbac";
 import { runDaily } from "@/lib/daily-job";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,32 +24,16 @@ export async function OPTIONS(request: Request) {
 }
 export async function POST(request: Request) {
   const headers = cors(request);
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
-    key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key)
-    return Response.json(
-      { error: "Database is not configured" },
-      { status: 503, headers },
-    );
-  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
-  if (!token)
-    return Response.json({ error: "Unauthorized" }, { status: 401, headers });
-  const db = createClient(url, key, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const {
-    data: { user },
-    error,
-  } = await db.auth.getUser(token);
-  if (error || !user)
-    return Response.json({ error: "Unauthorized" }, { status: 401, headers });
-  const { data: member, error: memberError } = await db.rpc("is_member");
-  if (memberError || !member)
-    return Response.json({ error: "Forbidden" }, { status: 403, headers });
+  headers["Cache-Control"] = "no-store";
   try {
+    await authorizeRequest(request, "notifications");
     return Response.json(await runDaily(true), { headers });
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError)
+      return Response.json(
+        { error: error.message },
+        { status: error.status, headers },
+      );
     return Response.json(
       { error: "Could not send test alerts. Check server configuration." },
       { status: 500, headers },

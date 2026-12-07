@@ -10,3 +10,6 @@ android/
 *.jks
 *.keystore
 .openai/
+
+# Private Codex prompt history
+/CODEX_PROMPTS.txt

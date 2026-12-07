@@ -1519,6 +1519,16 @@ pre {
 .login-form .form {
   margin-top: 35px;
 }
+.auth-modes {
+  margin-top: 24px;
+}
+.auth-notice {
+  padding: 12px;
+  background: #eaf2e4;
+  color: #334c2c;
+  border-radius: 8px;
+  line-height: 1.6;
+}
 .secure-note {
   display: flex;
   gap: 7px;

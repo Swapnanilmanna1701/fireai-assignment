@@ -14,14 +14,16 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open **http://127.0.0.1:3000**. Without Supabase settings, this displays the empty workspace and setup guidance; it cannot save records. With Supabase configured, an email/password login is required. There is no public sign-up UI.
+Open **http://127.0.0.1:3000**. Without Supabase settings, this displays the empty workspace and setup guidance; it cannot save records. With Supabase configured, the welcome screen offers **Sign in** and **Sign up**. Registration creates an Auth account; rental records remain inaccessible until an owner grants a workspace role.
 
-The main app is `src/components/bhara-app.tsx`. Shared interface copy is in `src/lib/copy.ts`; pure money/date rules are in `src/lib/rules.ts`; the database migration is in `supabase/migrations/001_bhara.sql`.
+Keep `.env.example` as a blank template: it is tracked by Git and Next.js does not load it. Put credentials in the ignored `.env.local` instead. If `.env.local` already exists, edit it rather than copying the template over it.
+
+The main app is `src/components/bhara-app.tsx`. Authentication/RBAC live in `src/lib/auth.ts`, `src/lib/use-workspace-auth.ts`, `src/lib/server-auth.ts`, and `src/lib/rbac.ts`. Shared interface copy is in `src/lib/copy.ts`; pure money/date rules are in `src/lib/rules.ts`; the database migration is in `supabase/migrations/001_bhara.sql`.
 
 ## Connect Supabase
 
-1. Create a **dedicated** Supabase project. Apply `supabase/migrations/001_bhara.sql` through the SQL editor or Supabase migration tooling. It is transactional and intended to be applied once.
-2. Create the owner's email/password account in Supabase Authentication. Disable public sign-ups in Auth settings. Create the builder's account separately if needed.
+1. Create a **dedicated** Supabase project. Apply `supabase/migrations/001_bhara.sql`, then `supabase/migrations/002_auth_rbac.sql`, through the SQL editor or Supabase migration tooling. Both are transactional and intended to be applied once. For an existing installation, apply only the new `002_auth_rbac.sql` migration before deploying the updated app.
+2. Enable email/password authentication and **Allow new users to sign up** in Supabase Auth settings. Keep email confirmation enabled. Configure **Authentication → URL Configuration → Site URL** to the app's origin (`http://127.0.0.1:3000` locally, the HTTPS deployment URL in production). Confirmation emails use that URL. Configure Supabase Auth SMTP for delivery to real users; the application's notification SMTP variables do not configure Supabase Auth email. Register the first owner using **Sign up**, confirm their email, and find their user ID in Supabase Authentication. An account created in the dashboard also works.
 3. In the SQL editor, add the actual Auth user IDs to the allowlist:
 
    ```sql
@@ -33,12 +35,36 @@ The main app is `src/components/bhara-app.tsx`. Shared interface copy is in `src
    values ('BUILDER_AUTH_USER_UUID', 'admin');
    ```
 
-4. Fill `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (a publishable or legacy anon key). Restart the development server after changing public environment values.
+4. Fill `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (preferred), or `NEXT_PUBLIC_SUPABASE_ANON_KEY` for a legacy anon JWT. Restart the development server after changing public environment values.
 5. Sign in and import the owner's real rent sheet or add units manually.
 
 Every table has Row Level Security. Signed-in accounts outside `app_users` cannot read records or invoke mutations. Browser writes go through narrowly scoped Postgres functions that check membership, validate values, and audit changes. Clients cannot directly update or delete payment rows. The service role key belongs only on the server.
 
-To remove access, delete the relevant `app_users` row and revoke that account's Auth sessions. Only allowlisted `owner` accounts can register notification devices; the builder can manage records but does not receive tenant notifications on their own devices.
+After bootstrapping the first owner through SQL, use **Settings → Account access** to grant a registered Supabase Auth user the `owner` or `admin` role, or remove their workspace access. Users can register themselves but cannot select or grant a role. Access changes are audited and serialized; the last owner cannot be removed or demoted through the app. Revoked membership is checked on database requests even when the user's existing JWT has not expired.
+
+### Authentication and roles
+
+Sign-up validates the email, an eight-character minimum password, and matching password confirmation. Sign-in accepts existing passwords without imposing the sign-up minimum. Both forms prevent repeated submissions while a request is pending and show errors for invalid credentials, unconfirmed email, disabled registration, weak passwords, existing accounts, email delivery restrictions, rate limits, offline/network failures, and unavailable Auth services. Unexpected provider errors use a safe generic message. **Resend confirmation email** works from either form. Confirmation links restore a session; the same identity and role checks still run before records are shown. Expired links show instructions to request a new email. Signup responses that hide whether an email already exists receive the same confirmation guidance.
+
+If email confirmation is disabled in Supabase, registration can immediately create a session, but an account without an assigned role still sees **Workspace access required**. For confirmation on another device, follow the emailed link on the web deployment, then sign in on the original device. See [Supabase email/password authentication](https://supabase.com/docs/guides/auth/passwords) and [Auth error codes](https://supabase.com/docs/guides/auth/debugging/error-codes).
+
+Supabase Auth handles email/password login, issues per-user JWTs, and refreshes the phone's session. The client verifies identity with `getUser()` before displaying records and reads the current role through `current_app_role()`. The alert API independently verifies the bearer token and reads the role before executing privileged work. User-editable metadata, cached UI state, and JWT role labels do not grant application permissions. The browser checks access again on foreground/reconnection and every minute while visible; background rechecks preserve an in-progress form unless access is lost.
+
+| Capability | Owner | Administrator |
+| --- | --- | --- |
+| View and manage units, tenancies, rent, and payments | Yes | Yes |
+| Import units and export rental/payment CSVs | Yes | Yes |
+| Read settings, audit history, and delivery logs | Yes | Yes |
+| Change settings or notification destinations | Yes | No |
+| Register push devices or send test alerts | Yes | No |
+| Download the complete backup, including device/access data | Yes | No |
+| Grant, change, or revoke workspace access | Yes | No |
+
+These checks are enforced in Postgres RPCs/RLS as well as the interface. Anonymous users, signed-in users without membership, and unknown roles are denied. The cron job retains its separate server-only service credentials; an ordinary user token cannot authorize the cron endpoint. There is one shared rental workspace, not a separate portfolio for each account.
+
+**What belongs in `.env.local`:** project URL, a browser-safe Supabase publishable key or legacy `anon` JWT, and the server-only `SUPABASE_SERVICE_ROLE_KEY` for scheduled jobs. Do not place an issued user's access token or a JWT signing secret in `NEXT_PUBLIC_*`. The build rejects known non-public key types in those public key variables. Supabase verifies user JWT signatures/expiry; this app does not need a custom `JWT_SECRET` or issue its own competing tokens. A separate custom JWT provider requires an explicit integration and is not enabled by supplying a secret in the environment.
+
+Removing membership immediately blocks subsequent database/API operations. Already downloaded data cannot be recalled; the app clears its displayed data when the next verification detects removal. Sign-out clears the current device's application session. For a compromised account, revoke its workspace membership and Auth sessions in Supabase.
 
 ## Enter the real records
 
@@ -143,11 +169,11 @@ npm run test:e2e         # Desktop/mobile browser tests; test-only intercepted S
 npm run test:db          # Disposable PostgreSQL cluster; never touches the live project
 ```
 
-Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/bin npm run test:db`. They create a temporary cluster, stub Supabase Auth, apply the actual migration, assert RLS/mutation/financial invariants, and remove the cluster. Never apply `supabase/tests/*.sql` to the owner's Supabase project.
+Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/bin npm run test:db`. They create a temporary cluster, stub Supabase Auth, apply the actual migration, apply all migrations in order, assert RLS/mutation/financial and role invariants, and remove the cluster. Never apply `supabase/tests/*.sql` to the owner's Supabase project.
 
 Verification in the implementation environment:
 
-- **25 unit tests passed.**
+- **77 unit tests passed**, including registration validation, confirmation/resend outcomes, authentication error handling, token rejection, current-role lookup, privilege escalation attempts, owner-only API permissions, and public-key configuration checks.
 - **TypeScript, production web build, and static mobile export passed.**
 - Web build reports missing optional `web-push` / `nodemailer` adapters here. Registry DNS/network access was blocked; the core stack was installed from the machine's existing package cache.
 - **Browser tests could not run:** the sandbox denied the localhost server, and a direct installed-Chrome launch also failed.

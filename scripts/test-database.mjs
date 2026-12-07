@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -50,10 +50,15 @@ try {
     new URL("../supabase/tests/bootstrap.sql", import.meta.url),
     "utf8",
   );
-  const migration = await readFile(
-    new URL("../supabase/migrations/001_bhara.sql", import.meta.url),
-    "utf8",
-  );
+  const migrationsDir = new URL("../supabase/migrations/", import.meta.url);
+  const migration = (
+    await Promise.all(
+      (await readdir(migrationsDir))
+        .filter((name) => name.endsWith(".sql"))
+        .sort()
+        .map((name) => readFile(new URL(name, migrationsDir), "utf8")),
+    )
+  ).join("\n");
   const assertions = await readFile(
     new URL("../supabase/tests/acceptance.sql", import.meta.url),
     "utf8",
@@ -61,7 +66,16 @@ try {
   run(
     "psql",
     ["-X", "-v", "ON_ERROR_STOP=1"],
-    bootstrap + "\n" + migration + "\n" + assertions,
+    bootstrap +
+      "\n" +
+      migration +
+      "\n" +
+      assertions +
+      "\n" +
+      (await readFile(
+        new URL("../supabase/tests/rbac.sql", import.meta.url),
+        "utf8",
+      )),
   );
   console.log(
     "Database acceptance checks passed: RLS, constraints, payments, imports, vacancies, snapshots, audit, and alert claims.",
