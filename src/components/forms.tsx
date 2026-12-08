@@ -1,6 +1,6 @@
 "use client";
 import { ui } from "@/lib/copy";
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useRef, useState, type ReactNode, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,8 +8,8 @@ import { Upload, FileSpreadsheet, Check, Loader2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { rpc } from "@/lib/supabase";
 import { istToday, paidFor, rupees } from "@/lib/rules";
-import { paymentSchema } from "@/lib/validation";
-import { validateImport, download } from "@/lib/csv";
+import { paymentSchema, unitSchema, unitTypes } from "@/lib/validation";
+import { validateImport, download, unitCSVTemplate } from "@/lib/csv";
 import type { Data, Payment, RentRecord, Settings, Unit } from "@/lib/types";
 export function Field({
   label,
@@ -215,17 +215,26 @@ export function UnitForm({
     <Form
       label={ui.addUnit}
       onSubmit={async (f) => {
+        const parsed = unitSchema.safeParse({
+          apartment_name: f.get("apartment"), flat_number: f.get("flat"),
+          room_type: f.get("type"), allotted_rent: f.get("rent"), start_date: f.get("start"),
+        });
+        if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+        const unit = parsed.data;
+        if (data.units.some((existing) => existing.flat_number.trim().toLowerCase() === unit.flat_number.toLowerCase()
+          && data.apartments.find((apartment) => apartment.id === existing.apartment_id)?.name.trim().toLowerCase() === unit.apartment_name.toLowerCase()))
+          throw new Error("This apartment already has that room / flat number.");
         await rpc("create_unit", {
-          p_apartment: f.get("apartment"),
-          p_flat: f.get("flat"),
-          p_type: f.get("type"),
-          p_rent: Number(f.get("rent")),
-          p_start: f.get("start"),
+          p_apartment: unit.apartment_name,
+          p_flat: unit.flat_number,
+          p_type: unit.room_type,
+          p_rent: unit.allotted_rent,
+          p_start: unit.start_date,
         });
         await onSaved();
       }}
     >
-      <Field label={ui.apartment}>
+      <Field label="Apartment name">
         <input
           name="apartment"
           list="apartments"
@@ -247,7 +256,7 @@ export function UnitForm({
         </datalist>
       </Field>
       <div className="form-row">
-        <Field label={ui.flatNumber}>
+        <Field label="Room / flat number">
           <input name="flat" maxLength={50} required placeholder={ui.eG101} />
         </Field>
         <Field label={ui.unitType}>
@@ -256,11 +265,10 @@ export function UnitForm({
             list="unit-types"
             required
             maxLength={80}
-            defaultValue="3BHK"
+            placeholder="1BHK, 2BHK, or 3BHK"
           />
           <datalist id="unit-types">
-            <option>{ui.label3bhk}</option>
-            <option>{ui.smallUnit}</option>
+            {unitTypes.map((type) => <option key={type} value={type} />)}
           </datalist>
         </Field>
       </div>
@@ -372,15 +380,20 @@ export function ImportForm({
   const [rows, setRows] = useState<ReturnType<typeof validateImport>>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [report, setReport] = useState<
     { row: number; ok: boolean; error?: string }[] | null
   >(null);
   const valid = rows.filter((r) => r.row);
   async function read(file?: File) {
-    if (!file) return;
+    if (!file || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
     setError("");
     setReport(null);
+    setRows([]);
     try {
+      if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file. Export Excel or Google Sheets as CSV first.");
       if (file.size > 2_000_000) throw new Error("Use a CSV smaller than 2 MB");
       const existing = data.units.map(
         (u) =>
@@ -393,6 +406,9 @@ export function ImportForm({
     } catch (e) {
       setRows([]);
       setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
   }
   return (
@@ -401,12 +417,20 @@ export function ImportForm({
         <FileSpreadsheet size={28} />
         <p>{ui.useYourOwnRentSheetOccupiedRowsNeed}</p>
       </div>
+      <details className="csv-format">
+        <summary>CSV format and examples</summary>
+        <p>Required: apartment_name, room_number, unit_type, monthly_rent, start_date.</p>
+        <p>Use 1BHK, 2BHK, or 3BHK for unit_type; other labels such as Small unit are also accepted. Rent is a whole-rupee amount. Dates use YYYY-MM-DD and cannot be in the future.</p>
+        <p>Optional: resident_name, phone, email. A resident name requires a phone number. Leave all three blank for a vacant unit.</p>
+        <pre>{unitCSVTemplate}{`Example Apartments,101,1BHK,8000,${istToday()},,,\nExample Apartments,102,2BHK,12000,${istToday()},,,\nExample Apartments,103,3BHK,18000,${istToday()},,,`}</pre>
+        <p>Replace example values with your actual records. The older flat_number, room_type, and allotted_rent headers are also accepted.</p>
+      </details>
       <Button
         variant="secondary"
         onClick={() =>
           download(
             "rent_units.csv",
-            "apartment_name,flat_number,resident_name,phone,email,room_type,allotted_rent,start_date\n",
+            unitCSVTemplate,
           )
         }
       >
@@ -442,7 +466,7 @@ export function ImportForm({
                 </span>
                 <strong>
                   {r.row
-                    ? `${r.row.apartment_name} · ${r.row.flat_number}`
+                    ? `${r.row.apartment_name} · ${r.row.flat_number} · ${r.row.room_type}`
                     : r.error}
                 </strong>
                 {r.row && <span>{rupees(r.row.allotted_rent)}</span>}
@@ -474,6 +498,8 @@ export function ImportForm({
         <Button
           disabled={!valid.length || busy}
           onClick={async () => {
+            if (inFlight.current) return;
+            inFlight.current = true;
             setBusy(true);
             setError("");
             try {
@@ -484,6 +510,7 @@ export function ImportForm({
             } catch (e) {
               setError((e as Error).message);
             } finally {
+              inFlight.current = false;
               setBusy(false);
             }
           }}

@@ -53,15 +53,22 @@ The same window supports email and password changes using [Supabase `updateUser`
 
 ## Enter the real records
 
-Use **Settings → Import CSV**, or **Import rent sheet** on the empty dashboard. Download the blank template there, or use `public/rent_units.csv`.
+Use **Add unit** or **Import CSV** on Home and Units (desktop and mobile). For manual entry, enter the apartment name, room / flat number, unit type, monthly rent, and vacancy start date. Suggestions include **1BHK, 2BHK, 3BHK**, and **Small unit**; custom unit labels are accepted. Use the tenant move-in action after adding an occupied unit. Both entry methods share validation for unit details.
 
-Required columns:
+CSV import is also available under **Settings → Import CSV**. Download the blank template there, or use `public/rent_units.csv`. Expand **CSV format and examples** in the importer for sample rows. In Excel or Google Sheets, export as CSV; keep room numbers such as `001` formatted as text.
+
+Standard template:
 
 ```csv
-apartment_name,flat_number,resident_name,phone,email,room_type,allotted_rent,start_date
+apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email
+Example Apartments,101,1BHK,8000,2026-01-01,,,
+Example Apartments,102,2BHK,12000,2026-01-01,,,
+Example Apartments,103,3BHK,18000,2026-01-01,,,
 ```
 
-- `apartment_name`, `flat_number`, `room_type`, `allotted_rent`, and `start_date` must be present.
+- `apartment_name`, `room_number`, `unit_type`, `monthly_rent`, and `start_date` are required. Replace the example values with actual records.
+- Older headers `flat_number`, `room_type`, and `allotted_rent` still work as aliases for room number, unit type, and monthly rent. Headers can be reordered; duplicate or unknown columns are rejected. Do not include both names for the same column.
+- Unit types such as `1 bhk`, `2bhk`, and `3BHK` are normalized to `1BHK`, `2BHK`, and `3BHK` in both manual entry and import. Other labels remain supported.
 - An occupied row needs `resident_name` and `phone`. Email is optional.
 - For a vacant unit, leave the resident fields empty and use the vacancy start date.
 - For an occupied unit, use the move-in date. Rent records are created from that month through the current month. If historical rent differed, adjust those month's records against the notebook before adding payments.
@@ -158,7 +165,7 @@ Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/
 
 Verification in the implementation environment:
 
-- **93 unit tests passed**, including registration validation, confirmation/resend outcomes, authentication error handling, token rejection, sign-in without role queries, authenticated API access, public-key configuration checks, profile CRUD/validation, metadata isolation, and credential updates.
+- **101 unit tests passed**, including authentication, profile CRUD/validation, credential updates, shared manual/CSV unit validation, standard/legacy CSV headers, template consistency, and duplicate-row handling.
 - **TypeScript, production web build, and static mobile export passed.**
 - Web build reports missing optional `web-push` / `nodemailer` adapters here. Registry DNS/network access was blocked; the core stack was installed from the machine's existing package cache.
 - **Browser tests could not run:** the sandbox denied the localhost server, and a direct installed-Chrome launch also failed.

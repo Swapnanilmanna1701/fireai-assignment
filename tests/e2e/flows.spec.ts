@@ -59,6 +59,17 @@ async function signedIn(page: Page) {
     audit_log: [],
   };
   const calls: { name: string; args: Record<string, unknown> }[] = [];
+  function addUnit(apartment: string, room: string, type: string, rent: number, start: string) {
+    let building = fixture.apartments.find((entry) => (entry as { name: string }).name === apartment) as { id: string; name: string } | undefined;
+    if (!building) {
+      building = { id: `a${fixture.apartments.length + 1}`, name: apartment };
+      fixture.apartments.push(building);
+    }
+    const id = `u${fixture.units.length + 1}`;
+    fixture.units.push({ id, apartment_id: building.id, flat_number: room, unit_type: type, allotted_rent: rent, next_rent: null, next_rent_month: null, active: true });
+    fixture.vacancies.push({ id: `v${id}`, unit_id: id, start_date: start, end_date: null, rent_at_start: rent });
+    return id;
+  }
   await page.route("https://bhara-test.supabase.co/**", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
@@ -115,6 +126,10 @@ async function signedIn(page: Page) {
         fixture.vacancies = [];
       }
       body = null;
+      if (name === "create_unit") body = addUnit(args.p_apartment, args.p_flat, args.p_type, args.p_rent, args.p_start);
+      if (name === "import_units") body = args.p_rows.map((row: { apartment_name: string; flat_number: string; room_type: string; allotted_rent: number; start_date: string }, index: number) => ({
+        row: index + 1, ok: true, id: addUnit(row.apartment_name, row.flat_number, row.room_type, row.allotted_rent, row.start_date),
+      }));
     } else body = fixture[url.pathname.split("/").pop()!] ?? [];
     await route.fulfill({
       status: 200,
@@ -174,6 +189,50 @@ test("records a payment with prefilled balance and updates the tile", async ({
     p_amount: 10000,
     p_mode: "upi",
   });
+});
+test("manual unit entry validates duplicates and persists apartment, room and BHK type", async ({ page }) => {
+  const { calls, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Add unit", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Apartment name", { exact: true }).fill("Test property");
+  await dialog.getByLabel("Room / flat number", { exact: true }).fill("T1");
+  await dialog.getByLabel("Unit type", { exact: true }).fill("2 bhk");
+  await dialog.getByLabel("Monthly rent (₹)", { exact: true }).fill("12000");
+  await dialog.getByRole("button", { name: "Add unit", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("already has that room");
+  expect(calls.some((call) => call.name === "create_unit")).toBe(false);
+  await dialog.getByLabel("Room / flat number", { exact: true }).fill("002");
+  await dialog.getByRole("button", { name: "Add unit", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(calls.find((call) => call.name === "create_unit")?.args).toEqual({ p_apartment: "Test property", p_flat: "002", p_type: "2BHK", p_rent: 12000, p_start: today });
+  await expect(page.getByRole("button", { name: /002.*Vacant/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /002.*Vacant/ })).toBeVisible();
+});
+
+test("standard CSV previews unit types, skips invalid rows and imports valid units", async ({ page }) => {
+  const { calls, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download blank template" }).click();
+  expect((await download).suggestedFilename()).toBe("rent_units.csv");
+  const header = "apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email\n";
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "units.csv", mimeType: "text/csv", buffer: Buffer.from(header + [
+    `Test property,T1,3BHK,10000,${today},,,`,
+    `New property,201,1 bhk,8000,${today},,,`,
+    `New property,202,2bhk,12000,${today},,,`,
+    `New property,203,,18000,${today},,,`,
+  ].join("\n")) });
+  await expect(dialog.getByText("New property · 201 · 1BHK", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Duplicate apartment and flat number", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 2 valid rows", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("2 units imported");
+  const rows = calls.find((call) => call.name === "import_units")?.args.p_rows;
+  expect(rows).toMatchObject([{ apartment_name: "New property", flat_number: "201", room_type: "1BHK", allotted_rent: 8000 }, { flat_number: "202", room_type: "2BHK" }]);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("button", { name: /201.*Vacant/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /202.*Vacant/ })).toBeVisible();
 });
 test("move-out starts vacancy and a new resident can move in", async ({
   page,

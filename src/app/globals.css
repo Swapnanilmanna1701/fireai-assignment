@@ -329,6 +329,32 @@ main {
   gap: 20px;
   margin-bottom: 27px;
 }
+.unit-page-heading {
+  flex-wrap: wrap;
+}
+.unit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.csv-format {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.csv-format summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.csv-format p {
+  margin: 10px 0;
+}
+.csv-format pre {
+  overflow-x: auto;
+  background: #f8faf6;
+  padding: 12px;
+  border-radius: 8px;
+}
 .eyebrow {
   font-size: 10px;
   color: #646e60;
@@ -1894,6 +1920,12 @@ hr {
     padding: 10px;
     font-size: 12px;
     gap: 4px;
+  }
+  .unit-actions {
+    width: 100%;
+  }
+  .unit-actions .button {
+    flex: 1;
   }
   .connection-banner {
     font-size: 12px;

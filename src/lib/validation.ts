@@ -23,19 +23,24 @@ export const paymentSchema = z.object({
   reference: z.string().max(200).default(""),
   note: z.string().max(1000).default(""),
 });
-export const importSchema = z
-  .object({
-    apartment_name: z.string().trim().min(1).max(150),
-    flat_number: z.string().trim().min(1).max(50),
+export const unitTypes = ["1BHK", "2BHK", "3BHK", "Small unit"] as const;
+export const unitSchema = z.object({
+  apartment_name: z.string().trim().min(1).max(150),
+  flat_number: z.string().trim().min(1).max(50),
+  room_type: z.string().trim().min(1).max(80).transform((value) =>
+    value.replace(/^([123])\s*bhk$/i, (_, rooms: string) => `${rooms}BHK`),
+  ),
+  allotted_rent: z.preprocess(
+    (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+    money,
+  ),
+  start_date: pastDate,
+});
+export const importSchema = unitSchema
+  .extend({
     resident_name: z.string().trim().max(150).default(""),
     phone: z.string().trim().max(30).default(""),
     email: z.union([z.email(), z.literal("")]).default(""),
-    room_type: z.string().trim().min(1).max(80),
-    allotted_rent: z.preprocess(
-      (v) => (typeof v === "string" && !v.trim() ? undefined : v),
-      money,
-    ),
-    start_date: pastDate,
   })
   .superRefine((v, ctx) => {
     if (v.resident_name && !/^\+?[\d\s()-]{7,30}$/.test(v.phone))

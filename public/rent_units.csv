@@ -1,1 +1,1 @@
-apartment_name,flat_number,resident_name,phone,email,room_type,allotted_rent,start_date
+apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email

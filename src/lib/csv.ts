@@ -1,4 +1,11 @@
 import { importSchema, type ImportRow } from "./validation";
+export const unitCSVHeaders = ["apartment_name", "room_number", "unit_type", "monthly_rent", "start_date", "resident_name", "phone", "email"];
+export const unitCSVTemplate = unitCSVHeaders.join(",") + "\n";
+const headerAliases: Record<string, string> = {
+  room_number: "flat_number",
+  unit_type: "room_type",
+  monthly_rent: "allotted_rent",
+};
 export function parseCSV(source: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [],
@@ -41,7 +48,12 @@ export function parseCSV(source: string): string[][] {
 export function validateImport(source: string, existing: string[] = []) {
   const [headers, ...rows] = parseCSV(source);
   if (!headers) throw new Error("CSV is empty");
-  const names = headers.map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
+  const names = headers.map((h) => {
+    const name = h.trim().toLowerCase().replace(/\s+/g, "_");
+    return Object.hasOwn(headerAliases, name) ? headerAliases[name] : name;
+  });
+  const allowed = new Set(["apartment_name", "flat_number", "room_type", "allotted_rent", "start_date", "resident_name", "phone", "email"]);
+  const unknown = names.filter((name) => !allowed.has(name));
   for (const name of [
     "apartment_name",
     "flat_number",
@@ -49,9 +61,11 @@ export function validateImport(source: string, existing: string[] = []) {
     "allotted_rent",
     "start_date",
   ])
-    if (!names.includes(name)) throw new Error(`Missing column: ${name}`);
+    if (!names.includes(name)) throw new Error(`Missing column: ${Object.entries(headerAliases).find(([, value]) => value === name)?.[0] ?? name}`);
   if (new Set(names).size !== names.length)
     throw new Error("Duplicate column names");
+  if (unknown.length) throw new Error(`Unknown column: ${unknown.join(", ")}. Use the CSV template headers.`);
+  if (!rows.length) throw new Error("The CSV has no unit rows. Fill in the template before importing.");
   const seen = new Set(existing.map((s) => s.toLowerCase()));
   return rows.map(
     (cells, i): { line: number; row?: ImportRow; error?: string } => {
@@ -64,7 +78,7 @@ export function validateImport(source: string, existing: string[] = []) {
         return {
           line: i + 2,
           error: parsed.error.issues
-            .map((x) => `${x.path.join(".")}: ${x.message}`)
+            .map((x) => `${headers[names.indexOf(String(x.path[0]))]?.trim() || x.path.join(".")}: ${x.message}`)
             .join("; "),
         };
       const key =

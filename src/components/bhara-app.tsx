@@ -573,7 +573,7 @@ export default function BharaApp() {
               </button>
             </div>
           )}
-          <div className="page-heading">
+          <div className={`page-heading ${tab === "Home" || tab === "Units" ? "unit-page-heading" : ""}`}>
             <div>
               <p className="eyebrow">
                 {tab === "Home"
@@ -604,10 +604,16 @@ export default function BharaApp() {
               </p>
             </div>
             {tab === "Home" || tab === "Units" ? (
-              <Button onClick={() => open({ kind: "unit" })}>
-                <Plus size={18} />
-                {ui.addUnit}
-              </Button>
+              <div className="unit-actions">
+                <Button variant="secondary" onClick={() => open({ kind: "import" })}>
+                  <Upload size={18} />
+                  {ui.importCsv}
+                </Button>
+                <Button onClick={() => open({ kind: "unit" })}>
+                  <Plus size={18} />
+                  {ui.addUnit}
+                </Button>
+              </div>
             ) : tab === "History" ? (
               <Button
                 variant="secondary"
