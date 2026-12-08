@@ -1,16 +1,16 @@
 -- All fictional fixtures stay in the temporary database; never run on owner data.
 create or replace function today_ist() returns date language sql stable as $$ select date '2026-01-06' $$;
 insert into auth.users(id) values('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
-insert into app_users(user_id,role) values('00000000-0000-4000-8000-000000000001','owner');
 create function pg_temp.must_fail(statement text,expected text) returns void language plpgsql as $$ declare failed boolean=false;begin begin execute statement;exception when others then if position(lower(expected) in lower(sqlerrm))=0 then raise exception 'Unexpected error: % (wanted %)',sqlerrm,expected;end if;failed=true;end;if not failed then raise exception 'Expected failure: %',statement;end if;end $$;
 set role anon;
 select pg_temp.must_fail('select * from units','permission denied');
 select pg_temp.must_fail('select create_unit(''T'',''1'',''Small unit'',1000,''2026-01-01'')','permission denied');
 reset role;
 set role authenticated;
+set request.jwt.claim.role='authenticated';
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
-do $$ begin assert (select count(*)=0 from settings),'Unapproved user can read settings';end $$;
-select pg_temp.must_fail('select create_unit(''T'',''1'',''Small unit'',1000,''2026-01-01'')','Access denied');
+do $$ begin assert (select count(*)=1 from settings),'Signed-in user cannot read settings';end $$;
+select ensure_rents();
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
 select pg_temp.must_fail('insert into apartments(name) values(''Forbidden direct insert'')','permission denied');
 select create_unit('Test property','T1','3BHK',10000,'2026-01-01') as unit_id \gset

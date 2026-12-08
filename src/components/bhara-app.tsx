@@ -34,8 +34,6 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/lib/use-workspace-auth";
-import { can } from "@/lib/rbac";
-import { AccessSettings } from "./access-settings";
 import { AuthForm } from "./auth-form";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -168,9 +166,8 @@ function PropertyArt() {
 export default function BharaApp() {
   const sessionId = useRef<string | null>(null);
   const auth = useWorkspaceAuth();
-  const { session, role } = auth;
-  const accessKey =
-    auth.status === "authorized" ? `${session!.user.id}:${role}` : null;
+  const { session } = auth;
+  const accessKey = auth.status === "authorized" ? session!.user.id : null;
   sessionId.current = accessKey;
   const [storedData, setData] = useState<Data>(emptyData);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -272,10 +269,6 @@ export default function BharaApp() {
     await refresh();
   }
   function open(m: Modal) {
-    if (supabase && m?.kind === "settings" && !can(role, "settings")) {
-      setError("Only the owner can change workspace settings.");
-      return;
-    }
     setModal(!supabase && m?.kind !== "install" ? { kind: "setup" } : m);
   }
   function changeMonth(delta: number) {
@@ -387,39 +380,7 @@ export default function BharaApp() {
         <p>{ui.openingYourSpace}</p>
       </div>
     );
-  if (supabase && (auth.status === "blocked" || auth.status === "error"))
-    return (
-      <div className="login">
-        <div className="login-form">
-          <Brand />
-          <h2>
-            {auth.status === "blocked"
-              ? "Workspace access required"
-              : "Could not verify access"}
-          </h2>
-          <p className="error" role="alert">
-            {auth.message}
-          </p>
-          <div className="button-row">
-            <Button onClick={auth.refreshAccess}>Check access again</Button>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                void auth.signOut().catch((e) => setError(e.message))
-              }
-            >
-              Sign out
-            </Button>
-          </div>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  if (supabase && auth.status === "signed-out")
+  if (supabase && auth.status !== "authorized")
     return (
       <div className="login">
         <div className="login-brand">
@@ -442,7 +403,32 @@ export default function BharaApp() {
           <div className="mobile-brand">
             <Brand />
           </div>
-          <AuthForm message={auth.message} />
+          {auth.status === "error" && (
+            <section className="auth-access" aria-label="Session verification">
+              <h2>Could not verify your session</h2>
+              <p className="error" role="alert">{auth.message}</p>
+              <p className="muted">
+                Check your connection and try again, or sign in with another
+                account below.
+              </p>
+              <div className="button-row">
+                <Button onClick={auth.refreshAccess}>Check session again</Button>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    void auth.signOut().catch((e) => setError(e.message))
+                  }
+                >
+                  Sign out
+                </Button>
+              </div>
+              {error && <p role="alert" className="error">{error}</p>}
+            </section>
+          )}
+          <AuthForm
+            key={session?.user.id ?? "signed-out"}
+            message={auth.status === "signed-out" ? auth.message : ""}
+          />
         </div>
       </div>
     );
@@ -495,7 +481,7 @@ export default function BharaApp() {
           </div>
           <div>
             <strong>
-              {role === "admin" ? "Administrator workspace" : ui.ownerWorkspace}
+              {ui.yourWorkspace}
             </strong>
             <span>{ui.privateSecure}</span>
           </div>
@@ -1083,15 +1069,19 @@ export default function BharaApp() {
           )}
           {tab === "Settings" && (
             <div className="settings-grid">
-              {can(role, "access") && (
-                <AccessSettings
-                  currentUserId={session!.user.id}
-                  onChanged={async () => {
-                    await auth.refreshAccess();
-                    await refresh();
-                  }}
-                />
+              {session && (
+                <section className="panel" aria-label="Account">
+                  <h2>Account</h2>
+                  <p>{session.user.email}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void auth.signOut().catch((e) => setError(e.message))}
+                  >
+                    Sign out
+                  </Button>
+                </section>
               )}
+
               <section className="panel">
                 <div className="section-heading">
                   <div>
@@ -1147,7 +1137,6 @@ export default function BharaApp() {
                 <div className="button-row">
                   <Button
                     variant="secondary"
-                    disabled={!!supabase && !can(role, "settings")}
                     onClick={() => open({ kind: "settings" })}
                   >
                     <SlidersHorizontal size={16} />
@@ -1155,7 +1144,7 @@ export default function BharaApp() {
                   </Button>
                   <Button
                     variant="ghost"
-                    disabled={busy || !can(role, "notifications")}
+                    disabled={busy || !session}
                     onClick={testAlerts}
                   >
                     {ui.sendTestAlert}
@@ -1176,7 +1165,7 @@ export default function BharaApp() {
                 <div className="button-row">
                   <Button
                     variant="secondary"
-                    disabled={!can(role, "notifications")}
+                    disabled={!session}
                     onClick={enablePush}
                   >
                     {ui.enableNotifications}
@@ -1220,7 +1209,7 @@ export default function BharaApp() {
                   </span>
                   <Button
                     variant="secondary"
-                    disabled={!can(role, "backup")}
+                    disabled={!session}
                     onClick={async () => {
                       try {
                         const fresh = await rpc("backup_data", {});

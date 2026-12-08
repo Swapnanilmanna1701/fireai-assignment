@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "playwright/test";
 // Browser fixtures exist only behind intercepted test requests, never in Supabase.
-async function signedIn(page: Page, role: "owner" | "admin" | null = "owner") {
+async function signedIn(page: Page) {
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -67,7 +67,7 @@ async function signedIn(page: Page, role: "owner" | "admin" | null = "owner") {
       body = {
         id: "00000000-0000-4000-8000-000000000001",
         email: "owner@example.test",
-        user_metadata: { role: "owner" },
+        user_metadata: {},
       };
     } else if (url.pathname.includes("/rpc/")) {
       const name = url.pathname.split("/").pop()!;
@@ -114,12 +114,7 @@ async function signedIn(page: Page, role: "owner" | "admin" | null = "owner") {
         });
         fixture.vacancies = [];
       }
-      body =
-        name === "current_app_role"
-          ? role
-          : name === "list_members"
-            ? []
-            : null;
+      body = null;
     } else body = fixture[url.pathname.split("/").pop()!] ?? [];
     await route.fulfill({
       status: 200,
@@ -157,12 +152,6 @@ async function signedIn(page: Page, role: "owner" | "admin" | null = "owner") {
     );
   });
   await page.goto("/");
-  if (!role) {
-    await expect(
-      page.getByRole("heading", { name: "Workspace access required" }),
-    ).toBeVisible();
-    return { calls, fixture, today };
-  }
   await expect(
     page.getByRole("heading", { name: "Your rentals, at a glance." }),
   ).toBeVisible();
@@ -220,37 +209,26 @@ test("supports keyboard dialog dismissal and fits narrow screens", async ({
   ).toBe(true);
 });
 
-test("an unapproved account cannot open rental data despite forged owner metadata", async ({
+test("a signed-in account can manage all settings and backups without roles", async ({
   page,
 }) => {
-  const { calls } = await signedIn(page, null);
-  await expect(
-    page.getByRole("heading", { name: "Workspace access required" }),
-  ).toBeVisible();
-  await expect(page.getByText("Test resident", { exact: true })).toHaveCount(0);
-  expect(calls.some((call) => call.name === "ensure_rents")).toBe(false);
-});
-
-test("admin can manage records but cannot manage owner settings or backups", async ({
-  page,
-}) => {
-  await signedIn(page, "admin");
+  await signedIn(page);
   await page
     .getByRole("button", { name: "Settings", exact: true })
     .filter({ visible: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Edit preferences", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Send test alert", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Enable notifications", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Download", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Manage account access", exact: true }),
   ).toHaveCount(0);

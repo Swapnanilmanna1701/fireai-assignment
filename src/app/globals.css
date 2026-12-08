@@ -1522,6 +1522,11 @@ pre {
 .auth-modes {
   margin-top: 24px;
 }
+.auth-access {
+  margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #dce4d7;
+}
 .auth-notice {
   padding: 12px;
   background: #eaf2e4;

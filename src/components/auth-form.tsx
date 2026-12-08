@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { Field } from "./forms";
 import { Button } from "./ui/button";
 
-const confirmationNotice = "If your account needs confirmation, check your inbox and spam folder for the email. Follow the link, then sign in. Already registered? Use Sign in. Workspace access requires owner approval.";
+const confirmationNotice = "For a new account, open the confirmation link in your inbox or spam folder before signing in. Already registered? Sign in with your existing password. If the email is missing, use Resend confirmation email below.";
 
 export function AuthForm({ message = "" }: { message?: string }) {
   const [mode, setMode] = useState<AuthMode>("signin");
@@ -65,7 +65,11 @@ export function AuthForm({ message = "" }: { message?: string }) {
           confirmPassword: String(values.get("confirmPassword") ?? ""),
         });
         form.current?.reset();
-        if (result === "confirmation") setNotice(confirmationNotice);
+        if (result === "confirmation") {
+          setEmail(email.trim());
+          setMode("signin");
+          setNotice(confirmationNotice);
+        }
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : authErrorMessage(error));
@@ -80,7 +84,7 @@ export function AuthForm({ message = "" }: { message?: string }) {
       <span className="eyebrow">Welcome home</span>
       <h2>{mode === "signin" ? "Good to have you back." : "Create your account"}</h2>
       <p className="muted">
-        {mode === "signin" ? "Sign in to your private rental workspace." : "Register with your email. The owner will need to approve your workspace access."}
+        {mode === "signin" ? "Sign in to your private rental workspace." : "Create an account to access the shared rental workspace."}
       </p>
       <div className="button-row auth-modes" role="group" aria-label="Account options">
         <Button type="button" variant={mode === "signin" ? "primary" : "secondary"} aria-pressed={mode === "signin"} disabled={!!pending} onClick={() => changeMode("signin")}>Sign in</Button>
@@ -99,7 +103,12 @@ export function AuthForm({ message = "" }: { message?: string }) {
           </Field>}
         </fieldset>
         {error && <p className="error" role="alert" ref={alert} tabIndex={-1}>{error}</p>}
-        {notice && <p className="auth-notice" role="status">{notice}</p>}
+        {notice && (
+          <div className="auth-notice" role="status">
+            <strong>Check your email</strong>
+            <p>{notice}</p>
+          </div>
+        )}
         <Button type="submit" disabled={!!pending} className="full">
           {pending === "submit" ? <><Loader2 className="spin" size={18} />{mode === "signup" ? "Creating account…" : "Signing in…"}</> : mode === "signup" ? "Create account" : "Sign in"}
         </Button>
@@ -107,7 +116,7 @@ export function AuthForm({ message = "" }: { message?: string }) {
           {pending === "resend" ? "Sending confirmation…" : "Resend confirmation email"}
         </Button>
       </form>
-      <p className="secure-note"><ShieldCheck size={16} />Rental records are available only to approved accounts.</p>
+      <p className="secure-note"><ShieldCheck size={16} />Sign in securely to manage your rental records.</p>
     </>
   );
 }

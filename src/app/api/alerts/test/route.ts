@@ -1,5 +1,5 @@
 import { authorizeRequest } from "@/lib/server-auth";
-import { AccessError } from "@/lib/rbac";
+import { AccessError } from "@/lib/auth";
 import { runDaily } from "@/lib/daily-job";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const headers = cors(request);
   headers["Cache-Control"] = "no-store";
   try {
-    await authorizeRequest(request, "notifications");
+    await authorizeRequest(request);
     return Response.json(await runDaily(true), { headers });
   } catch (error) {
     if (error instanceof AccessError)

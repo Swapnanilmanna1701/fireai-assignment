@@ -2,18 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
-import { verifyAccess } from "./auth";
-import { AccessError, type AppRole } from "./rbac";
+import { AccessError, verifyAccess } from "./auth";
 type AuthState = {
-  status: "checking" | "signed-out" | "authorized" | "blocked" | "error";
+  status: "checking" | "signed-out" | "authorized" | "error";
   session: Session | null;
-  role: AppRole | null;
   message: string;
 };
 const signedOut: AuthState = {
   status: "signed-out",
   session: null,
-  role: null,
   message: "",
 };
 export function useWorkspaceAuth() {
@@ -25,11 +22,7 @@ export function useWorkspaceAuth() {
   const refreshAccess = useCallback(async () => {
     if (!supabase) return;
     const request = ++revision.current;
-    setState((previous) =>
-      previous.status === "authorized"
-        ? previous
-        : { ...previous, status: "checking", role: null, message: "" },
-    );
+    // Auth events show the loading screen; background checks must preserve form input.
     let session: Session | null = null;
     try {
       const result = await supabase.auth.getSession();
@@ -48,7 +41,6 @@ export function useWorkspaceAuth() {
         setState({
           status: "authorized",
           session: { ...session, user: access.user },
-          role: access.role,
           message: "",
         });
     } catch (error) {
@@ -56,13 +48,12 @@ export function useWorkspaceAuth() {
       const status = error instanceof AccessError ? error.status : 503;
       setState({
         status:
-          status === 401 ? "signed-out" : status === 403 ? "blocked" : "error",
+          status === 401 ? "signed-out" : "error",
         session: status === 401 ? null : session,
-        role: null,
         message:
           error instanceof Error
             ? error.message
-            : "Could not verify access. Try again.",
+            : "Could not verify your session. Try again.",
       });
     }
   }, []);
@@ -91,11 +82,9 @@ export function useWorkspaceAuth() {
     };
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", check);
-    const interval = setInterval(check, 60_000);
     return () => {
       revision.current++;
       clearTimeout(timer);
-      clearInterval(interval);
       listener.subscription.unsubscribe();
       window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", check);

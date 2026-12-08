@@ -1,10 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { verifyAccess } from "./auth";
-import { AccessError, type Permission } from "./rbac";
-export async function authorizeRequest(
-  request: Request,
-  permission: Permission,
-) {
+import { AccessError, verifyAccess } from "./auth";
+export async function authorizeRequest(request: Request) {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer ([^\s]+)$/i.exec(header);
   if (!match || match[1].length > 8192)
@@ -23,5 +19,5 @@ export async function authorizeRequest(
       detectSessionInUrl: false,
     },
   });
-  return { client, ...(await verifyAccess(client, match[1], permission)) };
+  return { client, ...(await verifyAccess(client, match[1])) };
 }

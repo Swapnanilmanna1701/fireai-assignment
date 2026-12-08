@@ -100,21 +100,12 @@ export async function deliver(
     const payload = await response.json();
     if (!payload.ok) throw new Error("Telegram rejected the message");
   } else if (channel === "push") {
-    const { data: owners, error: ownerError } = await db
-      .from("app_users")
-      .select("user_id")
-      .eq("role", "owner");
-    if (ownerError) throw new Error("Cannot read owner device access");
     const { data: subscriptions, error } = await db
       .from("push_subscriptions")
-      .select("*")
-      .in(
-        "user_id",
-        (owners ?? []).map((o) => o.user_id),
-      );
+      .select("*");
     if (error) throw new Error("Cannot read push subscriptions");
     if (!subscriptions?.length)
-      throw new Error("Enable notifications on the owner’s phone first");
+      throw new Error("Enable notifications on your phone first");
     const results = await Promise.allSettled(
       subscriptions.map(async (sub) => {
         if (sub.platform === "android") {

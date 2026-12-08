@@ -16,8 +16,8 @@ beforeEach(() => {
     .mockReturnValue({ auth: { getUser: state.getUser }, rpc: state.rpc });
   state.getUser
     .mockReset()
-    .mockResolvedValue({ data: { user: { id: "owner" } }, error: null });
-  state.rpc.mockReset().mockResolvedValue({ data: "owner", error: null });
+    .mockResolvedValue({ data: { user: { id: "signed-in-user" } }, error: null });
+  state.rpc.mockReset().mockRejectedValue(new Error("Role lookups are removed"));
   state.runDaily
     .mockReset()
     .mockResolvedValue({ sent: 1, failed: 0, skipped: 0 });
@@ -53,29 +53,22 @@ it("rejects invalid JWTs and does not run privileged work", async () => {
   expect(state.rpc).not.toHaveBeenCalled();
   expect(state.runDaily).not.toHaveBeenCalled();
 });
-it("rejects a valid admin token on the owner-only alert endpoint", async () => {
-  state.rpc.mockResolvedValueOnce({ data: "admin", error: null });
-  const response = await POST(request());
-  expect(response.status).toBe(403);
-  expect(state.runDaily).not.toHaveBeenCalled();
-});
-it("allows a verified owner and prevents response caching", async () => {
+it("allows any verified account without role checks and prevents response caching", async () => {
   const response = await POST(request());
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(state.runDaily).toHaveBeenCalledWith(true);
+  expect(state.rpc).not.toHaveBeenCalled();
   expect(state.createClient.mock.calls[0][2].global.headers.Authorization).toBe(
     "Bearer signed-user-token",
   );
 });
-it("fails closed on membership lookup errors", async () => {
-  state.rpc.mockResolvedValueOnce({
-    data: "owner",
-    error: { code: "network" },
-  });
+it("fails closed when authentication cannot be verified", async () => {
+  state.getUser.mockRejectedValueOnce(new Error("network"));
   expect((await POST(request())).status).toBe(503);
   expect(state.runDaily).not.toHaveBeenCalled();
 });
+
 function request() {
   return new Request("https://example.test/api/alerts/test", {
     method: "POST",

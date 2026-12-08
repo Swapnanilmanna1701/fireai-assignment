@@ -73,7 +73,7 @@ try {
       assertions +
       "\n" +
       (await readFile(
-        new URL("../supabase/tests/rbac.sql", import.meta.url),
+        new URL("../supabase/tests/authentication.sql", import.meta.url),
         "utf8",
       )),
   );

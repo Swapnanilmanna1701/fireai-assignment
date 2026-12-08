@@ -32,15 +32,12 @@ export const ui = {
   emailAddress: "Email address",
   youExampleCom: "you@example.com",
   password: "Password",
-  privateAccessForTheOwnerAndAdministrator:
-    "Private access for the owner and administrator.",
   yourWorkspace: "YOUR WORKSPACE",
   mainNavigation: "Main navigation",
   aLittlePeaceOfMind: "A little peace of mind.",
   rentRemindersHandled: "Rent reminders, handled.",
   moreTimeForYourEveryday: "More time for your everyday.",
   manageReminders: "Manage reminders ",
-  ownerWorkspace: "Owner workspace",
   privateSecure: "Private & secure",
   signOut: "Sign out",
   workspace: "Workspace",
@@ -146,11 +143,11 @@ export const ui = {
   onYourPhone: "On your phone",
   keepYourWorkspaceClose: "Keep your workspace close.",
   installBharaOnYourHomeScreenThenEnable:
-    "Install Bhara on your home screen, then enable notifications on the owner’s phone to receive rent and vacancy reminders.",
+    "Install Bhara on your home screen, then enable notifications on your phone to receive rent and vacancy reminders.",
   enableNotifications: "Enable notifications",
   installHelp: "Install help",
   remindersGoToTheOwnerTenantsDoNot:
-    "Reminders go to the owner. Tenants do not receive automatic messages.",
+    "Reminders go to your configured channels. Tenant contact details are not used for automatic messages.",
   yourRecords: "Your records",
   easyToBringInEasyToTakeWith: "Easy to bring in. Easy to take with you.",
   importUnitRecords: "Import unit records",
@@ -190,7 +187,7 @@ export const ui = {
   addTheProjectUrlAndPublishableKeyTo:
     "Add the project URL and publishable key to the app’s environment settings.",
   createTheOwnerLoginAllowItAccessThen:
-    "Create the owner login, allow it access, then import your real rent sheet.",
+    "Create an account, sign in, then import your real rent sheet.",
   theReadmeIncludesTheExactSetupStepsNo:
     "The README includes the exact setup steps. No tenant records have been added.",
   gotIt: "Got it",

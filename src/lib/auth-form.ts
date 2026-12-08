@@ -60,7 +60,7 @@ export async function authenticate(
   const { email, password } = parsed.data;
   let result;
   try {
-    // Registration never sends a role or writes to app_users.
+    // Supabase manages account creation and email confirmation.
     result = mode === "signup"
       ? await client.auth.signUp({ email, password })
       : await client.auth.signInWithPassword({ email, password });
