@@ -113,6 +113,23 @@ export function monthlyTotals(data: Data, month: string, apartmentId = "") {
     rate: expected ? Math.round((collected / expected) * 100) : 0,
   };
 }
+export function monthlyRentRows(data: Data, month: string, apartmentId = "") {
+  return data.rent_records
+    .filter((record) => record.month === month)
+    .map((record) => {
+      const unit = data.units.find((item) => item.id === record.unit_id);
+      const apartment = data.apartments.find((item) => item.id === unit?.apartment_id);
+      // Use the billed tenancy, including former residents in a turnover month.
+      const tenancy = data.tenancies.find((item) => item.id === record.tenancy_id);
+      const resident = data.tenants.find((item) => item.id === tenancy?.tenant_id);
+      const paid = paidFor(record.id, data.payments);
+      return { record, unit, apartment, resident, paid, due: Math.max(0, record.amount_due - paid), status: recordStatus(record, paid) };
+    })
+    .filter((row) => !apartmentId || row.unit?.apartment_id === apartmentId)
+    .sort((a, b) => (a.resident?.full_name ?? "").localeCompare(b.resident?.full_name ?? "")
+      || (a.apartment?.name ?? "").localeCompare(b.apartment?.name ?? "")
+      || (a.unit?.flat_number ?? "").localeCompare(b.unit?.flat_number ?? "", undefined, { numeric: true }));
+}
 export function history(data: Data, apartmentId = "") {
   const ids = new Set(
     data.units

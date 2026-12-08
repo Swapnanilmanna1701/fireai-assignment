@@ -36,6 +36,8 @@ import {
 import { useWorkspaceAuth } from "@/lib/use-workspace-auth";
 import { AuthForm } from "./auth-form";
 import { ProfileDialog } from "./profile-dialog";
+import { MonthlyRent } from "./monthly-rent";
+import { startAutoRefresh } from "@/lib/auto-refresh";
 import { readPersonalDetails } from "@/lib/profile";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -84,6 +86,7 @@ type Modal =
 const icons = {
   Home,
   Units: Building2,
+  Rent: Wallet,
   History: ChartNoAxesCombined,
   Settings: Settings2,
 };
@@ -185,32 +188,44 @@ export default function BharaApp() {
   const [notice, setNotice] = useState("");
   const [offline, setOffline] = useState(false);
   const [range, setRange] = useState("12");
+  const [syncError, setSyncError] = useState("");
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const refreshRevision = useRef(0);
+  const refreshing = useRef(false);
   const refresh = useCallback(async () => {
     const owner = sessionId.current;
     if (!owner) return;
+    const request = ++refreshRevision.current;
+    refreshing.current = true;
     setBusy(true);
     try {
       const fresh = await loadData();
-      if (sessionId.current === owner) {
+      if (sessionId.current === owner && refreshRevision.current === request) {
         setData(fresh);
         setLoadedFor(owner);
-        setError("");
+        setSyncError("");
+        setLastSynced(new Date());
       }
-    } catch (e) {
-      if (sessionId.current === owner) {
-        setData(emptyData);
-        setLoadedFor(null);
-        setError((e as Error).message);
-        void auth.refreshAccess();
+    } catch {
+      if (sessionId.current === owner && refreshRevision.current === request) {
+        setSyncError("Could not sync records. Check your connection and retry. Previously loaded records may be out of date.");
+        if (navigator.onLine) void auth.refreshAccess();
       }
     } finally {
-      setBusy(false);
+      if (refreshRevision.current === request) {
+        refreshing.current = false;
+        setBusy(false);
+      }
     }
   }, [auth.refreshAccess]);
   useEffect(() => {
     setModal(null);
     setError("");
     setNotice("");
+    setSyncError("");
+    setLastSynced(null);
+    setBusy(false);
+    refreshing.current = false;
     if (accessKey) void refresh();
     else {
       setData(emptyData);
@@ -220,6 +235,13 @@ export default function BharaApp() {
       setSearch("");
       setStatus("All");
     }
+    return () => { refreshRevision.current++; };
+  }, [accessKey, refresh]);
+  useEffect(() => {
+    if (!accessKey) return;
+    return startAutoRefresh(async () => {
+      if (!refreshing.current) await refresh();
+    });
   }, [accessKey, refresh]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -561,6 +583,10 @@ export default function BharaApp() {
               </button>
             </div>
           )}
+          {syncError && <div className="banner error" role="alert">
+            <CircleAlert size={18} /><span>{syncError}</span>
+            <Button variant="ghost" disabled={busy} onClick={refresh}>{ui.retry}</Button>
+          </div>}
           {!supabase && (
             <div className="connection-banner">
               <span>
@@ -580,27 +606,33 @@ export default function BharaApp() {
                   ? ui.aLittleClarityEveryDay
                   : tab === "Units"
                     ? ui.aPlaceForEveryHome
-                    : tab === "History"
-                      ? ui.theBiggerPicture
-                      : ui.makeYourselfAtHome}
+                    : tab === "Rent"
+                      ? "MONTH BY MONTH"
+                      : tab === "History"
+                        ? ui.theBiggerPicture
+                        : ui.makeYourselfAtHome}
               </p>
               <h1>
                 {tab === "Home"
                   ? copy.homeTitle
                   : tab === "Units"
                     ? ui.yourUnitsAllTogether
-                    : tab === "History"
-                      ? ui.everyMonthTellsAStory
-                      : ui.yourWorkspaceYourWay}
+                    : tab === "Rent"
+                      ? "Monthly rent"
+                      : tab === "History"
+                        ? ui.everyMonthTellsAStory
+                        : ui.yourWorkspaceYourWay}
               </h1>
               <p>
                 {tab === "Home"
                   ? copy.homeSubtitle
                   : tab === "Units"
                     ? ui.residentsPaymentsAndAvailableSpacesInOnePlace
-                    : tab === "History"
-                      ? ui.followYourCollectionsAndKeepAClearRecord
-                      : ui.simplePreferencesForALittleLessToRemember}
+                    : tab === "Rent"
+                      ? "See who has paid and whose rent is still due."
+                      : tab === "History"
+                        ? ui.followYourCollectionsAndKeepAClearRecord
+                        : ui.simplePreferencesForALittleLessToRemember}
               </p>
             </div>
             {tab === "Home" || tab === "Units" ? (
@@ -614,7 +646,7 @@ export default function BharaApp() {
                   {ui.addUnit}
                 </Button>
               </div>
-            ) : tab === "History" ? (
+            ) : tab === "Rent" ? null : tab === "History" ? (
               <Button
                 variant="secondary"
                 disabled={!data.rent_records.length}
@@ -690,6 +722,16 @@ export default function BharaApp() {
               </div>
             </div>
           )}
+          {tab === "Rent" && <MonthlyRent
+            data={data} month={month} apartmentId={apartment}
+            loaded={!!accessKey && loadedFor === accessKey}
+            syncStatus={offline ? "Offline — showing the last loaded records. Reconnect to sync."
+              : busy ? "Syncing rent records…"
+                : syncError ? "Sync paused after an error. Retrying automatically every 30 seconds."
+                  : lastSynced ? `Updated ${lastSynced.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Syncs automatically every 30 seconds while online.`
+                    : "Rent records have not loaded yet."}
+            onPayment={(record) => open({ kind: "payment", record })}
+          />}
           {tab === "Home" && (
             <>
               <div className="stats-grid">

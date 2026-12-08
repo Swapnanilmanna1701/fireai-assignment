@@ -337,6 +337,118 @@ main {
   flex-wrap: wrap;
   gap: 8px;
 }
+.monthly-rent {
+  display: grid;
+  gap: 20px;
+}
+.rent-sync, .rent-list-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rent-summary, .rent-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.rent-summary > div {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.rent-summary dt, .rent-amounts dt {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.rent-summary dd {
+  font-size: clamp(18px, 2.3vw, 28px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rent-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #f3f6ef;
+  border-radius: 10px;
+  padding: 5px;
+  margin-bottom: 16px;
+}
+.rent-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  border-radius: 7px;
+  color: #5e6d55;
+}
+.rent-tabs button[aria-selected="true"] {
+  color: var(--green);
+  background: white;
+  box-shadow: 0 1px 5px #17371714;
+  font-weight: 600;
+}
+.rent-tabs span {
+  background: #e6eedf;
+  border-radius: 20px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.rent-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.rent-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.2fr) minmax(230px, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.rent-resident {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rent-resident h3 {
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+.rent-resident p, .rent-resident small, .rent-action small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.rent-resident .badge, .rent-resident small {
+  margin-right: 8px;
+}
+.rent-amounts dd {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rent-action {
+  display: grid;
+  gap: 10px;
+}
+@media (max-width: 1100px) {
+  .rent-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .rent-action {
+    justify-items: start;
+  }
+  .rent-summary {
+    gap: 8px;
+  }
+  .rent-summary > div {
+    padding: 14px 10px;
+  }
+}
 .csv-format {
   min-width: 0;
   font-size: 13px;
@@ -2099,7 +2211,7 @@ hr {
     backdrop-filter: blur(15px);
     border-top: 1px solid var(--border);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   }
   .bottom-nav button {

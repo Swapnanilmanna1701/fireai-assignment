@@ -1,7 +1,7 @@
 export const copy = {
   name: "Bhara",
   tagline: "A little clarity. A lot less chasing.",
-  navigation: ["Home", "Units", "History", "Settings"] as const,
+  navigation: ["Home", "Units", "Rent", "History", "Settings"] as const,
   homeTitle: "Your rentals, at a glance.",
   homeSubtitle: "A clear picture of your properties, every month.",
   emptyTitle: "A fresh start for your rentals",

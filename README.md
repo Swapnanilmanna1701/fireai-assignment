@@ -81,6 +81,8 @@ No notebook, CSV, owner email, unit rents, or Supabase project was supplied with
 
 ## Available workflows
 
+- **Rent:** a dedicated monthly resident list with **Paid** and **Due** tabs, counts, expected/collected/outstanding totals, apartment and month filters, and a Record payment action. Due includes unpaid, part-paid, and overdue rent. Paid means the monthly balance is zero, including zero-charge rent records. Each row belongs to its billed tenancy, so former residents and tenant changes within a month remain accurate; vacant units without a rent record are excluded. Late payments settle their original rent month, and corrections/voids recalculate the tabs automatically.
+
 - **Home:** month and apartment filters, expected/collected/due totals, collection rate, grouped status cards, overdue attention list, vacancy counts, and a history chart.
 - **Units:** apartment/status/search filters; resident, tenancy, vacancy, payment, and audit histories; tap-to-call and manual WhatsApp links.
 - **Payments:** prefilled balance, Cash/UPI/Bank, payment date, reference and note; multiple instalments; correction and void-with-reason. Repeat saves use an idempotency key. The database locks the rent record before checking its balance, preventing concurrent overpayment.
@@ -90,6 +92,8 @@ No notebook, CSV, owner email, unit rents, or Supabase project was supplied with
 - **Settings:** notification channels, repeat gaps, due day, preferred alert time, test alerts, push registration, import, full application backup, install help, and delivery logs.
 
 All business dates use Asia/Kolkata. Unpaid rent becomes overdue after its stored due date (default: the 5th). A vacancy beginning January 1 is **not** flagged January 16; it is flagged January 17. Rent is not automatically prorated. A turnover month may contain bills for two tenancies; adjust their amounts manually if appropriate. Open vacancy estimates use the rent captured when the vacancy began, and closed vacancies retain their days and estimate.
+
+Workspace records refresh after successful saves and automatically every **30 seconds** while the signed-in app is visible and online. Returning to the app or reconnecting triggers a refresh too. The Rent page shows the last successful sync time; failures display a warning and keep previously loaded records while access remains verified. Older responses cannot overwrite newer refreshes, and account changes invalidate pending results. Automatic sync uses authenticated polling, so no Realtime publication or new database migration is required.
 
 ## Automatic owner alerts
 
@@ -165,7 +169,7 @@ Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/
 
 Verification in the implementation environment:
 
-- **101 unit tests passed**, including authentication, profile CRUD/validation, credential updates, shared manual/CSV unit validation, standard/legacy CSV headers, template consistency, and duplicate-row handling.
+- **112 unit tests passed**, including authentication, profile CRUD, manual/CSV unit validation, monthly resident rent classification, turnover/late/partial/voided payments, and automatic refresh lifecycle checks.
 - **TypeScript, production web build, and static mobile export passed.**
 - Web build reports missing optional `web-push` / `nodemailer` adapters here. Registry DNS/network access was blocked; the core stack was installed from the machine's existing package cache.
 - **Browser tests could not run:** the sandbox denied the localhost server, and a direct installed-Chrome launch also failed.

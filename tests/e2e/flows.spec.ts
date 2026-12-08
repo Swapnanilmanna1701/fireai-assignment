@@ -190,6 +190,67 @@ test("records a payment with prefilled balance and updates the tile", async ({
     p_mode: "upi",
   });
 });
+test("monthly rent moves a resident from Due to Paid immediately after recording payment", async ({ page }) => {
+  await signedIn(page);
+  await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Monthly rent", exact: true });
+  await expect(section.getByRole("tab", { name: "Due 1", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(section.getByRole("tabpanel")).toContainText("Test resident");
+  await section.getByRole("button", { name: "Record payment", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save payment", exact: true }).click();
+  await expect(section.getByRole("tab", { name: "Due 0", exact: true })).toBeVisible();
+  await expect(section.getByRole("tabpanel")).toContainText("All rent is settled");
+  await section.getByRole("tab", { name: "Paid 1", exact: true }).click();
+  await expect(section.getByRole("tabpanel")).toContainText("Test resident");
+  await expect(section.getByRole("tabpanel")).toContainText("Test property · Room T1");
+  await expect(section.getByRole("button", { name: "Record payment", exact: true })).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(section.getByRole("tab", { name: "Due 0", exact: true })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("monthly rent syncs remote payments on its timer and voids when the app regains focus", async ({ page }) => {
+  await page.clock.install();
+  const { calls, fixture, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Monthly rent", exact: true });
+  await expect(section.getByRole("tab", { name: "Due 1", exact: true })).toBeVisible();
+  fixture.payments.push({ id: "remote", rent_record_id: "r1", amount: 10000, paid_on: today, mode: "bank", reference: "", note: "", voided_at: null, void_reason: null });
+  const checks = calls.filter((call) => call.name === "ensure_rents").length;
+  await page.clock.fastForward(30_001);
+  await expect.poll(() => calls.filter((call) => call.name === "ensure_rents").length).toBeGreaterThan(checks);
+  await expect(section.getByRole("tab", { name: "Paid 1", exact: true })).toBeVisible();
+  (fixture.payments[0] as { voided_at: string | null }).voided_at = today;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(section.getByRole("tab", { name: "Due 1", exact: true })).toBeVisible();
+  await expect(section.getByRole("tabpanel")).toContainText("Test resident");
+});
+
+test("monthly rent filters months and apartments and preserves records during a failed sync", async ({ page }) => {
+  const { fixture, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Monthly rent", exact: true });
+  const previous = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+  previous.setUTCMonth(previous.getUTCMonth() - 1);
+  const month = previous.toISOString().slice(0, 10);
+  fixture.rent_records.push({ id: "old-rent", tenancy_id: "t1", unit_id: "u1", month, amount_due: 9000, due_date: month.slice(0, 7) + "-05" });
+  fixture.apartments.push({ id: "empty", name: "Empty property" });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("option", { name: "Empty property" })).toBeAttached();
+  await page.getByLabel("Selected month", { exact: true }).fill(month.slice(0, 7));
+  await expect(section.getByRole("tabpanel")).toContainText("₹9,000");
+  await page.getByLabel("Filter by apartment", { exact: true }).selectOption("empty");
+  await expect(section.getByRole("tabpanel")).toContainText("No rent records for this month");
+  await page.getByLabel("Filter by apartment", { exact: true }).selectOption("");
+  await page.route("**/rest/v1/units?*", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage" }) }));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("alert")).toContainText("Could not sync records");
+  await expect(section.getByRole("tabpanel")).toContainText("Test resident");
+  await expect(section.getByRole("tabpanel")).toContainText("₹9,000");
+  await page.unroute("**/rest/v1/units?*");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
 test("manual unit entry validates duplicates and persists apartment, room and BHK type", async ({ page }) => {
   const { calls, today } = await signedIn(page);
   await page.getByRole("button", { name: "Add unit", exact: true }).click();
