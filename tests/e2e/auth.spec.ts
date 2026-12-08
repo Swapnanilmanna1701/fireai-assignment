@@ -49,6 +49,18 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "Your rentals, at a glance." })).toBeVisible();
 }
 
+test("sign-in and sign-up fit a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setup(page);
+  for (const mode of ["Sign in", "Sign up"]) {
+    await page.getByRole("button", { name: mode, exact: true }).first().click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const action = page.getByRole("form").getByRole("button", { name: mode === "Sign in" ? "Sign in" : "Create account", exact: true });
+    await action.scrollIntoViewIfNeeded();
+    await expect(action).toBeInViewport();
+  }
+});
+
 test("personal details can be created, edited, read after reload, and deleted with confirmation", async ({ page }) => {
   await setup(page);
   await signIn(page);

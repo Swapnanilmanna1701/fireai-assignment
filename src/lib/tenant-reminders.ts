@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, istToday, monthLabel, monthOf, monthlyBillRows, rupees } from "./rules";
+import { daysBetween, istToday, monthLabel, monthOf, monthlyBillRows, rupees, totalBillDueDate } from "./rules";
 import type { Data, NotificationLog, Settings, Tenant } from "./types";
 
 export const reminderContactSchema = z.object({
@@ -14,23 +14,12 @@ export function whatsappRecipient(phone: string) {
   const normalized = phone.replace(/[ ()-]/g, "");
   return /^\+[1-9]\d{7,14}$/.test(normalized) ? normalized : null;
 }
-export function previousBillingMonth(today: string) {
-  const date = new Date(`${monthOf(today)}T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() - 1);
-  return date.toISOString().slice(0, 10);
-}
-export function totalBillDueDate(month: string) {
-  const date = new Date(`${month}T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + 1, 5);
-  return date.toISOString().slice(0, 10);
-}
 export type TenantReminder = {
   key: string; unitId: string; month: string; dueDate: string; tenant: Tenant;
   apartment: string; flat: string; text: string; parameters: string[];
   baseRent: number; electricity: number; water: number; total: number; paid: number; due: number;
 };
-export function tenantReminderPlan(data: Data, today = istToday()) {
-  const month = previousBillingMonth(today);
+export function tenantReminderPlan(data: Data, today = istToday(), month = monthOf(today)) {
   const dueDate = totalBillDueDate(month);
   const reminders: TenantReminder[] = [];
   const issues: { unitId: string; label: string; reason: string }[] = [];
@@ -44,13 +33,14 @@ export function tenantReminderPlan(data: Data, today = istToday()) {
     }
     const tenant = data.tenants.find((item) => tenantIds.has(item.id));
     if (!tenant || !row.apartment) { issues.push({ unitId: row.unit.id, label, reason: "Resident or apartment details are missing." }); continue; }
-    const parameters = [tenant.full_name, row.apartment.name, row.unit.flat_number, monthLabel(month), dueDate,
+    const period = `${monthLabel(month)} (base rent); ${monthLabel(row.utilityMonth)} (electricity and water)`;
+    const parameters = [tenant.full_name, row.apartment.name, row.unit.flat_number, period, dueDate,
       rupees(row.baseRent), rupees(row.electricityAmount), rupees(row.waterAmount), rupees(row.expected), rupees(row.paid), rupees(row.due)]
       .map((value) => value.replace(/\s+/g, " ").trim());
     reminders.push({ key: `tenant-bill:${row.unit.id}:${month}:${tenant.id}`, unitId: row.unit.id, month, dueDate, tenant,
       apartment: row.apartment.name, flat: row.unit.flat_number, parameters,
       baseRent: row.baseRent, electricity: row.electricityAmount, water: row.waterAmount, total: row.expected, paid: row.paid, due: row.due,
-      text: `Hello ${parameters[0]},\nYour ${parameters[3]} bill for ${parameters[1]}, Flat ${parameters[2]}, was due on ${dueDate}.\n\nBase rent: ${parameters[5]}\nElectricity: ${parameters[6]}\nWater: ${parameters[7]}\nTotal bill: ${parameters[8]}\nPayments received: ${parameters[9]}\nOutstanding balance: ${parameters[10]}\n\nPlease arrange payment of the outstanding balance. If you have already paid, contact the owner so the records can be updated.\nBhara`,
+      text: `Hello ${parameters[0]},\nYour ${parameters[3]} bill for ${parameters[1]}, Flat ${parameters[2]}, ${today > dueDate ? "was" : "is"} due on ${dueDate}.\n\nBase rent: ${parameters[5]}\nElectricity: ${parameters[6]}\nWater: ${parameters[7]}\nTotal bill: ${parameters[8]}\nPayments received: ${parameters[9]}\nOutstanding balance: ${parameters[10]}\n\nPlease arrange payment of the outstanding balance. If you have already paid, contact the owner so the records can be updated.\nBhara`,
     });
   }
   return { month, dueDate, overdue: today > dueDate, reminders, issues };

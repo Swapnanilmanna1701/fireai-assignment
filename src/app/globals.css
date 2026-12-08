@@ -239,6 +239,10 @@ svg {
 .main-wrap {
   margin-left: 242px;
 }
+.main-wrap,
+.dialog-content {
+  overflow-wrap: anywhere;
+}
 .topbar {
   height: 80px;
   border-bottom: 1px solid var(--border);
@@ -696,10 +700,7 @@ main {
   height: 3px;
   background: #dbe7d5;
   border-radius: 3px;
-  position: absolute;
-  left: 22px;
-  right: 22px;
-  bottom: 44px;
+  margin-bottom: 12px;
 }
 .stat-progress span {
   display: block;
@@ -708,7 +709,7 @@ main {
   max-width: 100%;
 }
 .stat-accent p {
-  margin-top: 24px;
+  margin-top: 0;
 }
 .welcome-panel {
   display: flex;
@@ -780,6 +781,7 @@ main {
 }
 .section-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
@@ -1002,6 +1004,7 @@ main {
 }
 .apartment-group h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   margin-bottom: 15px;
@@ -1212,6 +1215,8 @@ main {
 }
 .table-scroll {
   overflow: auto;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
 }
 table {
   width: 100%;
@@ -1240,7 +1245,7 @@ tr.chosen {
 }
 .settings-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
 .settings-grid .panel {
@@ -1365,6 +1370,14 @@ tr.chosen {
   gap: 15px;
   margin-bottom: 25px;
 }
+.dialog-heading > div,
+.section-heading > div,
+.record-row > div {
+  min-width: 0;
+}
+.dialog-heading .icon-button {
+  flex-shrink: 0;
+}
 .dialog-heading h2 {
   font-size: 23px;
   margin-top: 4px;
@@ -1412,6 +1425,8 @@ tr.chosen {
   font-size: 16px;
   background: white;
   color: #344b32;
+  min-width: 0;
+  max-width: 100%;
 }
 .field input::placeholder,
 .field textarea::placeholder {
@@ -1435,14 +1450,17 @@ tr.chosen {
   font-size: 12px;
   color: #646b5c;
 }
-.check {
+.check,
+.checkbox-row {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
   font-size: 14px;
 }
-.check input {
+.check input,
+.checkbox-row input {
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   accent-color: var(--green);
@@ -1453,9 +1471,13 @@ tr.chosen {
 }
 .mode-options label {
   flex: 1;
+  position: relative;
+  min-width: 0;
 }
 .mode-options input {
   position: absolute;
+  inset: 0;
+  margin: 0;
   opacity: 0;
 }
 .mode-options span {
@@ -1902,10 +1924,6 @@ hr {
   .stat > strong {
     font-size: 27px;
   }
-  .stat-progress {
-    left: 15px;
-    right: 15px;
-  }
   .welcome-panel {
     padding: 26px;
   }
@@ -2003,7 +2021,7 @@ hr {
     font-size: 43px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .sidebar {
     display: none;
   }
@@ -2040,9 +2058,10 @@ hr {
     padding: 0;
   }
   .main-wrap main {
-    padding: 23px 18px 90px;
+    padding: 23px 18px calc(90px + env(safe-area-inset-bottom));
   }
   .page-heading {
+    flex-wrap: wrap;
     align-items: flex-start;
     margin-bottom: 23px;
     gap: 12px;
@@ -2141,18 +2160,11 @@ hr {
   .stat > strong {
     font-size: 28px;
     margin: 18px 0 14px;
+    overflow-wrap: anywhere;
   }
   .stat > p {
     font-size: 12px;
     line-height: 1.5;
-  }
-  .stat-accent p {
-    margin-top: 24px;
-  }
-  .stat-progress {
-    bottom: 46px;
-    left: 14px;
-    right: 14px;
   }
   .welcome-panel {
     padding: 24px 20px;
@@ -2246,9 +2258,8 @@ hr {
     backdrop-filter: blur(15px);
     border-top: 1px solid var(--border);
     display: grid;
-    grid-template-columns: repeat(7, minmax(64px, 1fr));
-    overflow-x: auto;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
   }
   .bottom-nav button {
     min-height: 48px;
@@ -2345,7 +2356,25 @@ hr {
     font-size: 14px;
   }
   .form-row {
+    flex-direction: column;
     gap: 10px;
+  }
+  .button {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .setting-row,
+  .units-current-status,
+  .balance-banner,
+  .channel-chips {
+    flex-wrap: wrap;
+  }
+  .search input,
+  .month-picker input,
+  .select-wrap select,
+  .range select {
+    font-size: 16px;
+    min-width: 0;
   }
   .field > span {
     font-size: 14px;
@@ -2430,8 +2459,6 @@ hr {
   white-space: nowrap;
 }
 .badge,
-.status-filters button,
-.range select,
-.bottom-nav button {
+.status-filters button {
   font-size: 14px;
 }

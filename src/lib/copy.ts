@@ -111,7 +111,7 @@ export const ui = {
     "Add your units or bring them in from your rent sheet.",
   collectionHistory: "Collection history",
   rentIsCountedAgainstTheMonthItBelongs:
-    "Base rent, electricity, and water are counted against their billing month. Missing utility bills make totals provisional.",
+    "Each month includes its full base rent plus the previous month's electricity and water. Missing utility bills make totals provisional.",
   monthByMonth: "Month by month",
   paymentHistoryCsv: "Rent payment history CSV",
   month: "Month",
@@ -292,7 +292,7 @@ export const ui = {
   moveInDate: "Move-in date",
   depositOptional: "Deposit (optional, ₹)",
   thisCreatesAFullRentRecordForThe:
-    "This creates a full rent record for the move-in month. You can adjust its amount afterwards; rent is not automatically prorated.",
+    "Mid-month move-ins owe the full monthly base rent. Rent is not prorated by days occupied.",
   useYourOwnRentSheetOccupiedRowsNeed:
     "Use your own rent sheet. Occupied rows need a name, phone number and move-in date. For an empty unit, leave the resident blank and enter the vacancy start date.",
   downloadBlankTemplate: "Download blank template",
@@ -322,7 +322,7 @@ export const ui = {
   recordedMonthsWillAppearAsYouAddYour:
     "Recorded months will appear as you add your records.",
   expectedAndCollectedRentByMonthExactTotals:
-    "Recorded rent, electricity, and water charges and collections by month. Exact totals are available in the month list.",
+    "Full base rent plus previous-month electricity and water, with collections by billing month. Exact totals are available in the month list.",
   manageYourRentalRecords: "Manage your rental records.",
   closeDialog: "Close dialog",
 } as const;

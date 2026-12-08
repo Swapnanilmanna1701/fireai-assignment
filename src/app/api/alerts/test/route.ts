@@ -1,24 +1,10 @@
+import { cors } from "@/lib/api-cors";
 import { authorizeRequest } from "@/lib/server-auth";
 import { AccessError } from "@/lib/auth";
 import { runDaily } from "@/lib/daily-job";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-function cors(request: Request): Record<string, string> {
-  const origin = request.headers.get("origin") ?? "";
-  return [
-    "capacitor://localhost",
-    "http://localhost",
-    "https://localhost",
-  ].includes(origin)
-    ? {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        Vary: "Origin",
-      }
-    : {};
-}
 export async function OPTIONS(request: Request) {
   return new Response(null, { status: 204, headers: cors(request) });
 }

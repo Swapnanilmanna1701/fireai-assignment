@@ -30,7 +30,7 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
   const plan = tenantReminderPlan(data);
   return <section className="panel" aria-label="Tenant bill reminders">
     <h2>Tenant bill reminders</h2>
-    <p className="muted">The previous month’s full bill is due on the 5th. Automatic reminders start on the 6th, at the daily scheduled run (09:30 IST by default). Connect the email and WhatsApp providers and set recipient contacts before enabling.</p>
+    <p className="muted">This month’s full base rent plus the previous month’s electricity and water is due on the 5th of this month. Automatic reminders start on the 6th, at the daily scheduled run (09:30 IST by default). Connect the email and WhatsApp providers and set recipient contacts before enabling.</p>
     <Form label="Save tenant reminder settings" onSubmit={async (form) => {
       await rpc("save_tenant_reminder_settings", { p_enabled: form.get("enabled") === "on", p_repeat: form.get("repeat") === "on" });
       await onSaved();
@@ -50,7 +50,7 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
       <Button variant="secondary" onClick={() => setContact(reminder.tenant)}>Edit recipient</Button>
     </div>)}
     {plan.issues.map((issue) => <p className="error" key={issue.unitId}>{issue.label}: {issue.reason}</p>)}
-    {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the previous month.</p>}
+    {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the current billing month.</p>}
     <Dialog open={!!contact} onClose={() => setContact(null)} title="Tenant reminder contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}
     </Dialog>

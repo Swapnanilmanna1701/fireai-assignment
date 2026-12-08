@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { flatMonthlyBill, monthlyBillRows, monthlyTotals, history, rupees, unitSummary } from "../src/lib/rules";
+import { flatMonthlyBill, monthlyBillRows, monthlyTotals, history, rupees, unitSummary, shiftMonth } from "../src/lib/rules";
 import { MonthlyRent } from "../src/components/monthly-rent";
 import { emptyData, type Data, type Payment, type UtilityBill } from "../src/lib/types";
+import { reminderData } from "./fixtures/tenant-reminder";
 
 const month = "2026-01-01";
 const payment: Payment = { id: "p1", rent_record_id: "r1", amount: 10000, paid_on: "2026-02-05", mode: "upi", reference: "", note: "", voided_at: null, void_reason: null, created_at: "2026-02-05" };
@@ -24,12 +25,53 @@ const data: Data = {
   payments: [payment],
 };
 
-const electric: UtilityBill = { id: "electric", unit_id: "u1", month, kind: "electricity", consumed_units: 123.45, unit_rate: 7.25, amount: 895.01, paid_on: null, payment_mode: null, payment_note: "", version: 1 };
+const electric: UtilityBill = { id: "electric", unit_id: "u1", month: "2025-12-01", kind: "electricity", consumed_units: 123.45, unit_rate: 7.25, amount: 895.01, paid_on: null, payment_mode: null, payment_note: "", version: 1 };
 const water: UtilityBill = { ...electric, id: "water", kind: "water", consumed_units: null, unit_rate: null, amount: 250.50 };
 const combined: Data = { ...data, utility_bills: [electric, water] };
-const render = (records: Data, loaded = true) => renderToStaticMarkup(createElement(MonthlyRent, { data: records, month, apartmentId: "", loaded, syncStatus: "Synced", onPayment: () => {}, onUtilityPayment: () => {}, onUtilities: () => {} }));
+const render = (records: Data, loaded = true) => renderToStaticMarkup(createElement(MonthlyRent, { data: records, month, apartmentId: "", loaded, syncStatus: "Synced", onPayment: () => {}, onUtilityPayment: () => {}, onUtilities: () => {}, onRefresh: async () => {} }));
 
 describe("combined monthly bills", () => {
+  it("shows an email action for unpaid bills and removes it after full payment", () => {
+    const bill = reminderData();
+    expect(render(bill)).toContain("Send email alert");
+    expect(render(bill)).not.toContain("disabled");
+    bill.payments = [{ ...payment, rent_record_id: "r", amount: 10000 }];
+    expect(render(bill)).toContain("Send email alert");
+    bill.utility_bills.forEach((item) => item.paid_on = "2026-01-20");
+    expect(render(bill)).not.toContain("Send email alert");
+    bill.payments[0].voided_at = "2026-01-21";
+    expect(render(bill)).toContain("Send email alert");
+  });
+  it("explains disabled email actions for missing utilities, missing contacts, and ambiguous tenants", () => {
+    const bill = reminderData();
+    bill.tenants[0].email = null;
+    expect(render(bill)).toContain("Add an email address");
+    expect(render(bill)).toContain("disabled");
+    bill.utility_bills.pop();
+    expect(render(bill)).toContain("Complete electricity and water bills");
+    expect(render(combined)).toContain("billed recipient is ambiguous");
+  });
+  it("uses December base rent and November utilities, excluding November rent and December utilities", () => {
+    const december: Data = { ...data, rent_records: [
+      { ...data.rent_records[0], month: "2026-12-01", amount_due: 13000 },
+      { ...data.rent_records[0], id: "old", month: "2026-11-01", amount_due: 9000 },
+    ], payments: [], utility_bills: [
+      { ...electric, month: "2026-11-01", amount: 800 }, { ...water, month: "2026-11-01", amount: 200 },
+      { ...electric, id: "dec-electric", month: "2026-12-01", amount: 4000 }, { ...water, id: "dec-water", month: "2026-12-01", amount: 1000 },
+    ] };
+    expect(flatMonthlyBill("u1", "2026-12-01", december)).toMatchObject({ baseRent: 13000, utilityMonth: "2026-11-01", electricityAmount: 800, waterAmount: 200, expected: 14000 });
+    expect(flatMonthlyBill("u1", "2027-01-01", december)).toMatchObject({ baseRent: 0, electricityAmount: 4000, waterAmount: 1000, expected: 5000 });
+    expect(shiftMonth("2026-01-01", -1)).toBe("2025-12-01");
+    expect(history(december).find((row) => row.month === "2026-12-01")?.expected).toBe(14000);
+  });
+  it("charges full stored monthly rent for a mid-month move-in without daily proration", () => {
+    const movedIn: Data = { ...combined, tenancies: [data.tenancies[1]], rent_records: [data.rent_records[1]], payments: [] };
+    expect(flatMonthlyBill("u1", month, movedIn)).toMatchObject({ baseRent: 12000, expected: 13145.51 });
+  });
+  it("marks previous-month utility balances overdue even after this month's base rent is paid", () => {
+    const rentPaid = { ...combined, rent_records: [data.rent_records[0]] };
+    expect(unitSummary(data.units[0], month, rentPaid, "2026-01-06")).toMatchObject({ status: "Overdue", daysLate: 1, balance: 1145.51 });
+  });
   it("counts utilities once per flat even when two tenants have rent in the same month", () => {
     const rows = monthlyBillRows(combined, month);
     expect(rows).toHaveLength(1);
@@ -67,6 +109,7 @@ describe("combined monthly bills", () => {
     const vacant: Data = { ...emptyData, apartments: data.apartments, units: [{ ...data.units[0], active: false }], utility_bills: [electric, water] };
     expect(monthlyBillRows(vacant, month)[0]).toMatchObject({ baseRent: 0, expected: 1145.51, due: 1145.51 });
     expect(history(vacant)).toHaveLength(1);
+    expect(history(vacant)[0].month).toBe("2026-01-01");
     expect(history(vacant)[0].expected).toBe(1145.51);
     expect(history(vacant, "other")).toEqual([]);
   });
@@ -80,6 +123,10 @@ describe("combined monthly bills", () => {
   it("shows one flat with the complete bill breakdown and separate payment actions", () => {
     const html = render(combined);
     for (const text of ["Base rent", "Electricity", "Water", "Final monthly bill", "₹23,145.51", "₹13,145.51", "Former Resident", "Current Resident", "Flat 101", "Record rent payment", "Record electricity payment", "Record water payment"]) expect(html).toContain(text);
+    expect(html).toContain("Base rent · January 2026");
+    expect(html).toContain("Electricity · December 2025");
+    expect(html).toContain("Water · December 2025");
+    expect(html).toContain("2026-01-05");
     expect(html.match(/role="tab"/g)).toHaveLength(2);
     expect(html.match(/class="rent-row"/g)).toHaveLength(1);
   });

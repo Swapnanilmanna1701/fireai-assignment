@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TenantReminderSettings } from "../src/components/tenant-reminder-settings";
-import { istToday } from "../src/lib/rules";
-import { previousBillingMonth, reminderContactSchema, tenantReminderAttempt, tenantReminderPlan, totalBillDueDate, whatsappRecipient } from "../src/lib/tenant-reminders";
+import { istToday, shiftMonth, totalBillDueDate } from "../src/lib/rules";
+import { reminderContactSchema, tenantReminderAttempt, tenantReminderPlan, whatsappRecipient } from "../src/lib/tenant-reminders";
 import { defaultSettings, type NotificationLog } from "../src/lib/types";
 
 import { reminderData } from "./fixtures/tenant-reminder";
@@ -12,10 +12,10 @@ const plan = (data = reminderData(), today = "2026-01-06") => tenantReminderPlan
 const log = (changes: Partial<NotificationLog> = {}): NotificationLog => ({ id: "l", alert_key: "k", channel: "tenant_email", subject_keys: [plan().reminders[0].key], status: "sent", attempts: 1, error: null, sent_at: null, created_at: "2026-01-06T04:00:00Z", ...changes });
 afterEach(() => vi.useRealTimers());
 
-describe("previous-month total bill reminders", () => {
-  it("uses next month's 5th, including year rollover, and starts only after the IST deadline", () => {
-    expect(previousBillingMonth("2026-01-31")).toBe("2025-12-01");
-    expect(totalBillDueDate("2025-12-01")).toBe("2026-01-05");
+describe("current rent plus previous-month utility reminders", () => {
+  it("uses the billing month's 5th and starts only after the IST deadline", () => {
+    expect(shiftMonth("2026-01-31", -1)).toBe("2025-12-01");
+    expect(totalBillDueDate("2025-12-01")).toBe("2025-12-05");
     expect(plan(undefined, istToday(new Date("2026-01-05T18:29:59Z"))).overdue).toBe(false);
     expect(plan(undefined, istToday(new Date("2026-01-05T18:30:00Z"))).overdue).toBe(true);
   });
@@ -26,6 +26,9 @@ describe("previous-month total bill reminders", () => {
     const notice = plan(data).reminders[0];
     expect(notice).toMatchObject({ baseRent: 10000, electricity: 895.01, water: 250.5, total: 11145.51, paid: 3250.5, due: 7895.01 });
     expect(notice.parameters).toHaveLength(11);
+    expect(notice.parameters[3]).toContain("January 2026 (base rent)");
+    expect(notice.parameters[3]).toContain("December 2025 (electricity and water)");
+    expect(notice.month).toBe("2026-01-01");
     for (const text of ["Garden Homes", "Flat 001", "Base rent:", "Electricity:", "Water:", "Total bill:", "Payments received:", "Outstanding balance:", "2026-01-05"]) expect(notice.text).toContain(text);
     data.payments[0].amount = 10000;
     data.utility_bills[0].paid_on = "2026-01-03";
@@ -33,9 +36,10 @@ describe("previous-month total bill reminders", () => {
     data.payments[0].voided_at = "2026-01-04T00:00:00Z";
     expect(plan(data).reminders[0].due).toBe(10000);
   });
-  it("does not include current-month charges or invent missing utility amounts", () => {
+  it("excludes previous-month rent and current-month utilities without inventing missing amounts", () => {
     const data = reminderData();
-    data.rent_records.push({ ...data.rent_records[0], id: "jan", month: "2026-01-01", amount_due: 20000 });
+    data.rent_records.push({ ...data.rent_records[0], id: "dec", month: "2025-12-01", amount_due: 20000 });
+    data.utility_bills.unshift({ ...data.utility_bills[0], id: "jan", month: "2026-01-01", amount: 9999 });
     expect(plan(data).reminders[0].total).toBe(11145.51);
     data.utility_bills.pop();
     expect(plan(data).reminders).toHaveLength(0);
@@ -45,10 +49,10 @@ describe("previous-month total bill reminders", () => {
   });
   it("addresses the billed resident after a move-out, and flags mixed-tenant bills", () => {
     const data = reminderData();
-    data.tenancies[0].end_date = "2025-12-31";
+    data.tenancies[0].end_date = "2026-01-20";
     data.tenants.push({ ...data.tenants[0], id: "new", full_name: "New resident" });
-    data.tenancies.push({ ...data.tenancies[0], id: "newte", tenant_id: "new", start_date: "2026-01-01", end_date: null });
-    expect(plan(data).reminders[0].tenant.id).toBe("t");
+    data.tenancies.push({ ...data.tenancies[0], id: "newte", tenant_id: "new", start_date: "2026-01-21", end_date: null });
+    expect(plan(data, "2026-01-26").reminders[0].tenant.id).toBe("t");
     data.rent_records.push({ ...data.rent_records[0], id: "r2", tenancy_id: "newte" });
     expect(plan(data).reminders).toHaveLength(0);
     expect(plan(data).issues[0].reason).toContain("ambiguous");

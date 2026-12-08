@@ -1,5 +1,5 @@
 import type { Data, NotificationLog, Settings } from "./types";
-import { daysBetween, estimatedLoss, istToday, paidFor, rupees } from "./rules";
+import { daysBetween, estimatedLoss, history, istToday, monthlyBillRows, rupees, totalBillDueDate } from "./rules";
 export type AlertSubject = {
   key: string;
   text: string;
@@ -12,30 +12,25 @@ export function alertSubjects(
   today = istToday(),
 ): AlertSubject[] {
   const result: AlertSubject[] = [];
-  const overdue = data.rent_records
-    .map((r) => ({ r, balance: r.amount_due - paidFor(r.id, data.payments) }))
-    .filter(({ r, balance }) => balance > 0 && r.due_date < today)
-    .sort((a, b) => a.r.due_date.localeCompare(b.r.due_date));
+  const overdue = history(data).filter(({ month }) => totalBillDueDate(month) < today)
+    .flatMap(({ month }) => monthlyBillRows(data, month).filter((row) => row.available && row.due > 0).map((row) => ({ ...row, month })));
   const label = (id: string) => {
     const u = data.units.find((u) => u.id === id);
     return `${data.apartments.find((a) => a.id === u?.apartment_id)?.name ?? "Apartment"} ${u?.flat_number ?? ""}`;
   };
   if (overdue.length) {
-    const count = new Set(overdue.map(({ r }) => r.unit_id)).size;
-    const total = overdue.reduce((s, x) => s + x.balance, 0);
+    const count = new Set(overdue.map((row) => row.unit.id)).size;
+    const total = overdue.reduce((sum, row) => sum + Math.round(row.due * 100), 0) / 100;
     result.push({
       key: "overdue",
       repeatDays: settings.overdue_repeat_days,
       repeat: true,
       text:
-        `Rent overdue: ${count} units, ${rupees(total)} due.\n` +
+        `Monthly charges overdue: ${count} units, ${rupees(total)} recorded balance due.\n` +
         overdue
-          .map(({ r, balance }) => {
-            const tenancy = data.tenancies.find((t) => t.id === r.tenancy_id);
-            const tenant = data.tenants.find(
-              (t) => t.id === tenancy?.tenant_id,
-            );
-            return `${label(r.unit_id)}: ${tenant?.full_name ?? "Resident"}, ${r.month.slice(0, 7)}, ${daysBetween(r.due_date, today)} days late, ${rupees(balance)}.`;
+          .map((row) => {
+            const residents = [...new Set(row.residents.map((item) => item.resident?.full_name ?? "Resident"))].join(" / ");
+            return `${label(row.unit.id)}: ${residents || "No rent resident"}, rent ${row.month.slice(0, 7)}, utilities ${row.utilityMonth.slice(0, 7)}, ${daysBetween(totalBillDueDate(row.month), today)} days late, ${rupees(row.due)}${row.complete ? "" : " (utility bills incomplete)"}.`;
           })
           .join("\n"),
     });

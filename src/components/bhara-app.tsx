@@ -83,6 +83,7 @@ import {
   flatMonthlyBill,
   monthLabel,
   monthOf,
+  shiftMonth,
   monthEnd,
   paidFor,
   rupees,
@@ -318,10 +319,10 @@ export default function BharaApp() {
     download(
       `bhara-${month.slice(0, 7)}.csv`,
       toCSV([
-        ["Apartment", "Flat", "Month", "Base rent", "Electricity", "Water", "Total charges", "Collected", "Balance due", "Bill status"],
+        ["Apartment", "Flat", "Month", "Base rent", "Electricity", "Water", "Total charges", "Collected", "Balance due", "Bill status", "Utility usage month"],
         ...rows.map((row) => [row.apartment?.name ?? "", row.unit.flat_number, month,
           row.baseRent, row.electricity ? row.electricityAmount : null, row.water ? row.waterAmount : null,
-          row.expected, row.paid, row.due, row.complete ? "Final" : "Awaiting utility bills"]),
+          row.expected, row.paid, row.due, row.complete ? "Final" : "Awaiting utility bills", row.utilityMonth]),
       ]),
     );
   }
@@ -711,7 +712,7 @@ export default function BharaApp() {
               </div>
             </div>
           )}
-          {tab === "Utilities" && <UtilityBills key={accessKey} data={data} loaded={!!accessKey && loadedFor === accessKey} onWorkspaceRefresh={refresh} initialMonth={month} initialApartmentId={apartment} />}
+          {tab === "Utilities" && <UtilityBills key={accessKey} data={data} loaded={!!accessKey && loadedFor === accessKey} onWorkspaceRefresh={refresh} initialMonth={shiftMonth(month, -1)} initialApartmentId={apartment} />}
           {tab === "Rent" && <MonthlyRent
             data={data} month={month} apartmentId={apartment}
             loaded={!!accessKey && loadedFor === accessKey}
@@ -723,6 +724,7 @@ export default function BharaApp() {
             onPayment={(record) => open({ kind: "payment", record })}
             onUtilityPayment={(bill) => open({ kind: "utility-payment", bill })}
             onUtilities={() => setTab("Utilities")}
+            onRefresh={refresh}
           />}
           {tab === "Home" && (
             <>
@@ -739,7 +741,7 @@ export default function BharaApp() {
                   icon={IndianRupee}
                   label={totals.incomplete ? "Recorded charges so far" : "Total monthly bills"}
                   value={totals.available ? rupees(totals.expected) : "Unavailable"}
-                  footer={totals.incomplete ? `${totals.incomplete} flats awaiting utility bills` : "Base rent + electricity + water"}
+                  footer={totals.incomplete ? `${totals.incomplete} flats awaiting previous-month utility bills` : "This month's rent + previous month's utilities"}
                 />
                 <Stat
                   icon={Clock3}
@@ -1768,9 +1770,9 @@ function UnitDetail({
       <section>
         <h3>Monthly bill · {monthLabel(month)}</h3>
         <dl className="rent-amounts monthly-bill-amounts">
-          <div><dt>Base rent</dt><dd>{rupees(monthlyBill.baseRent)}</dd></div>
-          <div><dt>Electricity</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.electricity ? rupees(monthlyBill.electricityAmount) : "Not entered"}</dd></div>
-          <div><dt>Water</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.water ? rupees(monthlyBill.waterAmount) : "Not entered"}</dd></div>
+          <div><dt>Base rent · {monthLabel(month)}</dt><dd>{rupees(monthlyBill.baseRent)}</dd></div>
+          <div><dt>Electricity · {monthLabel(monthlyBill.utilityMonth)}</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.electricity ? rupees(monthlyBill.electricityAmount) : "Not entered"}</dd></div>
+          <div><dt>Water · {monthLabel(monthlyBill.utilityMonth)}</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.water ? rupees(monthlyBill.waterAmount) : "Not entered"}</dd></div>
           <div><dt>{monthlyBill.complete ? "Final monthly bill" : "Subtotal so far"}</dt><dd>{monthlyBill.available ? rupees(monthlyBill.expected) : "Unavailable"}</dd></div>
           <div><dt>Paid</dt><dd>{monthlyBill.available ? rupees(monthlyBill.paid) : "Unavailable"}</dd></div>
           <div><dt>Balance due</dt><dd>{monthlyBill.available ? rupees(monthlyBill.due) : "Unavailable"}</dd></div>

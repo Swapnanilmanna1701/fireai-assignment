@@ -13,6 +13,12 @@ export function monthEnd(month: string): string {
   return d.toISOString().slice(0, 10);
 }
 export const monthOf = (date: string) => `${date.slice(0, 7)}-01`;
+export function shiftMonth(month: string, offset: number) {
+  const date = new Date(`${monthOf(month)}T12:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 10);
+}
+export const totalBillDueDate = (month: string) => `${month.slice(0, 7)}-05`;
 export function daysBetween(start: string, end: string): number {
   return Math.max(
     0,
@@ -54,7 +60,8 @@ export function unitSummary(
   const unpaid = records
     .filter((r) => paidFor(r.id, data.payments) < r.amount_due)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
-  const status = unpaid[0] && today > unpaid[0].due_date ? "Overdue" as const
+  const dueDate = totalBillDueDate(month);
+  const status = bill.due > 0 && today > dueDate ? "Overdue" as const
     : !bill.hasCharges ? "Vacant" as const
       : bill.due > 0 || !bill.complete ? "Pending" as const : "Paid" as const;
   const viewDate = month < monthOf(today) ? monthEnd(month) : today;
@@ -86,7 +93,7 @@ export function unitSummary(
     tenant,
     tenancy,
     vacancy,
-    daysLate: unpaid[0] ? daysBetween(unpaid[0].due_date, today) : 0,
+    daysLate: bill.due > 0 ? daysBetween(dueDate, today) : 0,
     daysVacant: vacancy ? daysBetween(vacancy.start_date, viewDate) : 0,
     partPaid: paid > 0 && paid < expected,
   };
@@ -114,7 +121,8 @@ export function monthlyTotals(data: Data, month: string, apartmentId = "") {
 }
 export function flatMonthlyBill(unitId: string, month: string, data: Data) {
   const records = data.rent_records.filter((record) => record.unit_id === unitId && record.month === month);
-  const utilities = (data.utility_bills ?? []).filter((bill) => bill.unit_id === unitId && bill.month === month);
+  const utilityMonth = shiftMonth(month, -1);
+  const utilities = (data.utility_bills ?? []).filter((bill) => bill.unit_id === unitId && bill.month === utilityMonth);
   const electricity = utilities.find((bill) => bill.kind === "electricity");
   const water = utilities.find((bill) => bill.kind === "water");
   const baseRent = records.reduce((sum, record) => sum + record.amount_due, 0);
@@ -124,7 +132,7 @@ export function flatMonthlyBill(unitId: string, month: string, data: Data) {
   const expectedPaise = baseRent * 100 + electricityPaise + waterPaise;
   const paidPaise = rentPaid * 100 + (electricity?.paid_on ? electricityPaise : 0) + (water?.paid_on ? waterPaise : 0);
   return {
-    records, electricity, water, baseRent, rentPaid,
+    records, electricity, water, baseRent, rentPaid, utilityMonth,
     electricityAmount: electricityPaise / 100, waterAmount: waterPaise / 100,
     expected: expectedPaise / 100, paid: paidPaise / 100, due: Math.max(0, expectedPaise - paidPaise) / 100,
     complete: !!electricity && !!water && !data.utility_bills_error,
@@ -150,7 +158,7 @@ export function history(data: Data, apartmentId = "") {
   return [
     ...new Set([
       ...data.rent_records.filter((r) => ids.has(r.unit_id)).map((r) => r.month),
-      ...(data.utility_bills ?? []).filter((bill) => ids.has(bill.unit_id)).map((bill) => bill.month),
+      ...(data.utility_bills ?? []).filter((bill) => ids.has(bill.unit_id)).map((bill) => shiftMonth(bill.month, 1)),
     ]),
   ]
     .sort()

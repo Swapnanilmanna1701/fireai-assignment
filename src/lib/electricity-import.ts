@@ -24,7 +24,7 @@ export function validateElectricityImport(source: string, data: Data, bills: Uti
       const monthIndex = monthNames.findIndex((name) => name === titleDate?.[1].toLowerCase() || name.slice(0, 3) === titleDate?.[1].toLowerCase());
       if (monthIndex < 0) throw new Error("Use a title such as Electricity bill(Nov), or remove the title row.");
       if (Number(month.slice(5, 7)) !== monthIndex + 1 || (titleDate?.[2] && month.slice(0, 4) !== titleDate[2]))
-        throw new Error(`The sheet title says ${title[1]}. Select that billing month and confirm the year before importing.`);
+        throw new Error(`The sheet title says ${title[1]}. Select that usage month and confirm the year before importing.`);
     }
     records.shift();
   }

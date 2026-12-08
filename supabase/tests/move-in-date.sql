@@ -12,6 +12,7 @@ begin
   select id,tenant_id into te,resident from tenancies where unit_id=u and end_date is null;
   select id into v from vacancies where unit_id=u and end_date='2026-01-20';
   select id into january from rent_records where tenancy_id=te and month='2026-01-01';
+  assert exists(select 1 from rent_records where id=january and amount_due=10000), 'A January 20 move-in must owe the full January rent';
   perform public.edit_rent_record(january,11000);
   update units set allotted_rent=15000 where id=u;
   perform public.save_utility_bill(u,'water','2026-01-01',null,null,250);

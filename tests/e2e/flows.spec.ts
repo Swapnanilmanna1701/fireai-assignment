@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "playwright/test";
 import type { UtilityBill } from "../../src/lib/types";
+import { shiftMonth } from "../../src/lib/rules";
 // Browser fixtures exist only behind intercepted test requests, never in Supabase.
 async function signedIn(page: Page) {
   const today = new Intl.DateTimeFormat("en-CA", {
@@ -56,8 +57,8 @@ async function signedIn(page: Page) {
     ],
     payments: [],
     utility_bills: [
-      { id: "zero-electric", unit_id: "u1", kind: "electricity", month, consumed_units: 0, unit_rate: 7.25, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
-      { id: "zero-water", unit_id: "u1", kind: "water", month, consumed_units: null, unit_rate: null, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
+      { id: "zero-electric", unit_id: "u1", kind: "electricity", month: shiftMonth(month, -1), consumed_units: 0, unit_rate: 7.25, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
+      { id: "zero-water", unit_id: "u1", kind: "water", month: shiftMonth(month, -1), consumed_units: null, unit_rate: null, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
     ],
     settings: [],
     notification_log: [],
@@ -192,6 +193,58 @@ async function signedIn(page: Page) {
   await expect(page.getByRole("button", { name: /T1.*Pending/ })).toBeVisible();
   return { calls, fixture, today };
 }
+for (const width of [320, 390, 768, 1280]) {
+  test(`responsive screens and forms fit at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { fixture } = await signedIn(page);
+    Object.assign(fixture.apartments[0]!, { name: "GardenResidencesWithAnExtraLongApartmentName" });
+    Object.assign(fixture.tenants[0]!, { full_name: "ResidentWithAnExtraLongNameForSmallScreens", email: "resident.with.a.long.email.address@example.test" });
+    await page.reload();
+    async function fits(label: string) {
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: `${label}: page must not scroll sideways` }).toBeLessThanOrEqual(1);
+    }
+    async function dialogFits() {
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth), "Dialog content must fit its width").toBeLessThanOrEqual(1);
+      if (width === 390) await dialog.screenshot({ path: testInfo.outputPath("dialog.png") });
+      await dialog.locator(".button").last().scrollIntoViewIfNeeded();
+      await expect(dialog.locator(".button").last()).toBeInViewport();
+      await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
+    }
+    for (const tab of ["Home", "Units", "Tenants", "Rent", "Utilities", "History", "Settings"]) {
+      await page.getByRole("navigation").filter({ visible: true }).getByRole("button", { name: new RegExp(`^${tab}(?:\\s|$)`) }).click();
+      await fits(tab);
+      if (width <= 768) {
+        for (const button of await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button").all()) {
+          await expect(button).toBeInViewport({ ratio: 1 });
+        }
+      }
+      if (width === 390) await page.screenshot({ path: testInfo.outputPath(`${tab}.png`), fullPage: true });
+      if (tab === "Units") {
+        await page.getByRole("button", { name: "Add unit", exact: true }).click();
+        await dialogFits();
+      }
+      if (tab === "Tenants") {
+        const table = page.getByRole("region", { name: /Tenants table/ });
+        await expect(table.getByText("resident.with.a.long.email.address@example.test")).toBeVisible();
+        await table.getByRole("button", { name: "Reminder contact", exact: true }).click();
+        await dialogFits();
+        await page.getByRole("button", { name: "Import tenants CSV", exact: true }).click();
+        await dialogFits();
+      }
+      if (tab === "Rent") {
+        await page.getByRole("button", { name: "Record rent payment", exact: true }).click();
+        await dialogFits();
+      }
+      if (tab === "Utilities") {
+        await page.getByRole("button", { name: "Import electricity CSV", exact: true }).click();
+        await dialogFits();
+      }
+    }
+  });
+}
+
 test("move-in date edits retain input on failure and refresh tenant and unit details", async ({ page }) => {
   const { fixture, today } = await signedIn(page);
   const original = today.slice(0, 7) + "-01";
@@ -333,7 +386,9 @@ test("Numbers tenant sheet marks a flat occupied and syncs contact updates back 
 });
 test("monthly electricity CSV and manual bills sync totals and track collection separately", async ({ page }) => {
   const { today } = await signedIn(page);
-  const month = today.slice(0, 7);
+  const consumption = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+  consumption.setUTCMonth(consumption.getUTCMonth() - 1);
+  const month = consumption.toISOString().slice(0, 7);
   const bills: UtilityBill[] = [];
   await page.route("**/rest/v1/utility_bills?*", async (route) => {
     const selected = new URL(route.request().url()).searchParams.get("month")?.replace("eq.", "");
@@ -365,6 +420,7 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   const section = page.getByRole("region", { name: "Utility bills", exact: true });
   const dialog = page.getByRole("dialog");
   await expect(section.getByText("No default rate set.", { exact: false })).toBeVisible();
+  await expect(section.getByLabel("Utility usage month", { exact: true })).toHaveValue(month);
   await section.getByRole("button", { name: "Add bill", exact: true }).click();
   await dialog.getByLabel("Consumed electricity units (kWh)", { exact: true }).fill("100");
   await dialog.getByLabel("Rate (₹ per unit / kWh)", { exact: true }).fill("7.25");
@@ -395,9 +451,9 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   await dialog.getByLabel("Reason for reversal", { exact: true }).fill("Wrong payment entry");
   await dialog.getByRole("button", { name: "Reverse payment", exact: true }).click();
   await expect(section.getByRole("table")).toContainText("Due");
-  await section.getByLabel("Billing month", { exact: true }).fill("2020-01");
+  await section.getByLabel("Utility usage month", { exact: true }).fill("2020-01");
   await expect(section.getByRole("table")).toContainText("Not entered");
-  await section.getByLabel("Billing month", { exact: true }).fill(month);
+  await section.getByLabel("Utility usage month", { exact: true }).fill(month);
   await expect(section.getByRole("table")).toContainText("₹250.50");
   await section.getByRole("tab", { name: "Electricity", exact: true }).click();
   await expect(section.getByRole("table")).toContainText("₹895.01");
@@ -413,6 +469,8 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   const csv = Buffer.concat(chunks).toString("utf8");
   expect(csv).toContain('"Base rent","Electricity","Water","Total charges","Collected","Balance due","Bill status"');
   expect(csv).toContain('"10000","895.01","250.5","11145.51","0","11145.51","Final"');
+  expect(csv).toContain('"Utility usage month"');
+  expect(csv).toContain(`"Final","${month}-01"`);
   await rent.getByRole("button", { name: "Record rent payment", exact: true }).click();
   await dialog.getByRole("button", { name: "Save payment", exact: true }).click();
   await expect(rent.getByRole("tab", { name: "Due 1", exact: true })).toBeVisible();
@@ -445,6 +503,37 @@ test("records a payment with prefilled balance and updates the tile", async ({
     p_mode: "upi",
   });
 });
+test("manual rent email shows submission/errors and disappears after a fresh paid balance", async ({ page }) => {
+  await page.clock.install();
+  const { fixture, today } = await signedIn(page);
+  Object.assign(fixture.tenants[0] as object, { email: "resident@example.test" });
+  await page.clock.fastForward(30_001);
+  await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Monthly rent", exact: true });
+  const button = section.getByRole("button", { name: "Send email alert", exact: true });
+  await expect(button).toBeEnabled();
+  let submissions = 0;
+  await page.route("**/api/alerts/tenant", async (route) => {
+    submissions++;
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    expect(route.request().postDataJSON()).toEqual({ unitId: "u1", month: today.slice(0, 7) + "-01" });
+    await route.fulfill({ status: submissions === 2 ? 502 : 200, contentType: "application/json", body: JSON.stringify(submissions === 2 ? { error: "Email submission could not be confirmed." } : { alreadySent: submissions > 1 }) });
+  });
+  await button.click();
+  await expect(section.getByRole("status").filter({ hasText: "Email submitted" })).toBeVisible();
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(section.getByRole("alert")).toContainText("Email submission could not be confirmed");
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(section.getByRole("status").filter({ hasText: "already submitted today" })).toBeVisible();
+  fixture.payments.push({ id: "remote", rent_record_id: "r1", amount: 10000, paid_on: today, mode: "bank", voided_at: null });
+  await page.clock.fastForward(30_001);
+  await expect(button).toHaveCount(0);
+  await section.getByRole("tab", { name: "Paid 1", exact: true }).click();
+  await expect(button).toHaveCount(0);
+});
+
 test("monthly rent moves a resident from Due to Paid immediately after recording payment", async ({ page }) => {
   await signedIn(page);
   await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
@@ -457,7 +546,7 @@ test("monthly rent moves a resident from Due to Paid immediately after recording
   await expect(section.getByRole("tabpanel")).toContainText("All monthly bills are settled");
   await section.getByRole("tab", { name: "Paid 1", exact: true }).click();
   await expect(section.getByRole("tabpanel")).toContainText("Test resident");
-  await expect(section.getByRole("tabpanel")).toContainText("Test property · Room T1");
+  await expect(section.getByRole("tabpanel")).toContainText("Test property · Flat T1");
   await expect(section.getByRole("button", { name: "Record rent payment", exact: true })).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(section.getByRole("tab", { name: "Due 0", exact: true })).toBeFocused();

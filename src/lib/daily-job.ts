@@ -60,11 +60,11 @@ export async function runDaily(test = false) {
   );
   const data: Data = { ...emptyData, ...raw };
   const settings = data.settings[0] ?? defaultSettings;
-  if (!test && settings.tenant_reminders_enabled) {
+  if (!test) {
     const utilities = [];
     for (let start = 0; ; start += 1000) {
       const response = await db.from("utility_bills").select("*").order("id").range(start, start + 999);
-      if (response.error) throw new Error("Could not read utility bills for tenant reminders");
+      if (response.error) throw new Error("Could not read utility bills for monthly bill reminders");
       utilities.push(...response.data);
       if (response.data.length < 1000) break;
     }

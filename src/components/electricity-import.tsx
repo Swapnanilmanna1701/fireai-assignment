@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import { download } from "@/lib/csv";
 import { electricityCSVTemplate, saveElectricityImport, validateElectricityImport } from "@/lib/electricity-import";
-import { istToday, monthLabel } from "@/lib/rules";
+import { istToday, monthLabel, shiftMonth } from "@/lib/rules";
 import { utilityMonthSchema, utilityRupees } from "@/lib/utilities";
 import type { Data, UtilityBill } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -36,13 +36,13 @@ export function ElectricityImport({ data, bills, month, ready, onMonthChange, on
   return <div className="form">
     <p>Use Apartment Name, Flat Number, Meter Readings. A title such as Electricity bill(Nov) is optional. Confirm the billing year below.</p>
     <p>Meter Readings means consumed units (kWh) for this month. Amount = units × rate. Each flat must already exist in Units.</p>
-    <p>Imports add or update unpaid electricity bills for the selected month. Paid bills and duplicate rows are blocked. Saved charges appear in Rent alongside base rent and water; importing a bill does not record a payment.</p>
+    <p>Imports add or update unpaid electricity bills for the selected usage month. Paid bills and duplicate rows are blocked. These charges are collected with the following month’s base rent; importing a bill does not record a payment.</p>
     <Button variant="secondary" onClick={() => download("electricity-template.csv", electricityCSVTemplate)}>Download electricity template</Button>
     <label className="upload"><strong>Choose electricity CSV</strong><span>CSV up to 2 MB · Maximum 500 rows · All apartments in the file</span>
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => void read(event.target.files?.[0])} />
     </label>
     {!report && <fieldset disabled={busy}>
-      <Field label="Import billing month" hint="Match the sheet's month and confirm the year. This applies to every row.">
+      <Field label="Import usage month" hint="Match the sheet's month and confirm the year. Charges appear in the following month's rent total.">
         <input type="month" min="2000-01" max={istToday().slice(0, 7)} value={month.slice(0, 7)} onChange={(event) => {
           const next = event.target.value + "-01";
           if (utilityMonthSchema.safeParse(next).success) onMonthChange(next);
@@ -66,7 +66,7 @@ export function ElectricityImport({ data, bills, month, ready, onMonthChange, on
     </>}
     {report && <div role="status"><p>{report.filter((item) => item.ok).length} electricity bills saved · {report.filter((item) => !item.ok).length} need attention</p>
       {report.filter((item) => !item.ok).map((item) => <p className="error" key={item.line}>Line {item.line}: {item.error}</p>)}
-      <p>Correct any rejected rows and upload again. Review the same billing month in Rent to see base rent, electricity, water, and the balance due.</p>
+      <p>Correct any rejected rows and upload again. Review {monthLabel(shiftMonth(month, 1))} in Rent to see base rent, electricity, water, and the balance due.</p>
     </div>}
     {(error || (!report && preview.error)) && <p role="alert" className="error">{error || preview.error}</p>}
     {!report ? <Button disabled={busy || !ready || !valid.length} onClick={async () => {

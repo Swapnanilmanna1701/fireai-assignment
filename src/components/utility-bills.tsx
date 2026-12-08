@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Droplets, RefreshCw, Zap } from "lucide-react";
 import { startAutoRefresh } from "@/lib/auto-refresh";
 import { loadUtilityBills, rpc } from "@/lib/supabase";
-import { istToday, monthLabel, monthOf } from "@/lib/rules";
+import { istToday, monthLabel, monthOf, shiftMonth } from "@/lib/rules";
 import { pastDate } from "@/lib/validation";
 import { electricityAmount, electricityRateSchema, utilityBillSchema, utilityMonthSchema, utilityRows, utilityRupees } from "@/lib/utilities";
 import type { Data, Unit, UtilityBill, UtilityKind } from "@/lib/types";
@@ -16,7 +16,7 @@ type BillAction = { action: "edit"; unit: Unit; kind: UtilityKind; month: string
   | { action: "pay" | "reverse"; bill: UtilityBill } | { action: "rate" | "import" };
 
 export function UtilityBills({ data, loaded, onWorkspaceRefresh, initialMonth, initialApartmentId }: { data: Data; loaded: boolean; onWorkspaceRefresh: () => Promise<void>; initialMonth?: string; initialApartmentId?: string }) {
-  const [month, setMonth] = useState(initialMonth ?? monthOf(istToday()));
+  const [month, setMonth] = useState(initialMonth ?? shiftMonth(monthOf(istToday()), -1));
   const [apartmentId, setApartmentId] = useState(initialApartmentId ?? "");
   const [kind, setKind] = useState<UtilityKind>("electricity");
   const [stored, setStored] = useState<UtilityBill[]>([]);
@@ -53,7 +53,7 @@ export function UtilityBills({ data, loaded, onWorkspaceRefresh, initialMonth, i
   const tabs = ["electricity", "water"] as const;
   return <section aria-label="Utility bills">
     <div className="units-manager-filters">
-      <Field label="Billing month"><input type="month" min="2000-01" max={istToday().slice(0, 7)} value={month.slice(0, 7)} onChange={(event) => {
+      <Field label="Utility usage month"><input type="month" min="2000-01" max={istToday().slice(0, 7)} value={month.slice(0, 7)} onChange={(event) => {
         const next = event.target.value + "-01";
         if (utilityMonthSchema.safeParse(next).success) { setMonth(next); setNotice(""); }
       }} /></Field>
@@ -63,6 +63,7 @@ export function UtilityBills({ data, loaded, onWorkspaceRefresh, initialMonth, i
       </select></Field>
       <Button variant="secondary" disabled={syncing} onClick={refresh}><RefreshCw size={16} className={syncing ? "spin" : ""} />Refresh bills</Button>
     </div>
+    <p>Electricity and water used in {monthLabel(month)} are collected with the base rent for {monthLabel(shiftMonth(month, 1))}.</p>
     <div className="rent-tabs" role="tablist" aria-label="Utility type">
       {tabs.map((tab, index) => {
         const Icon = tab === "electricity" ? Zap : Droplets;
@@ -122,6 +123,7 @@ export function UtilityPaymentForm({ action, data, onSaved }: { action: Extract<
         await onSaved();
       }}>
         <p>{action.bill.kind === "electricity" ? "Electricity" : "Water"} · {monthLabel(action.bill.month)} · {utilityRupees(action.bill.amount)}</p>
+        <p>Usage month: {monthLabel(action.bill.month)} · Included in {monthLabel(shiftMonth(action.bill.month, 1))} rent total.</p>
         <p>{data.apartments.find((apartment) => apartment.id === data.units.find((unit) => unit.id === action.bill.unit_id)?.apartment_id)?.name} · Flat {data.units.find((unit) => unit.id === action.bill.unit_id)?.flat_number}</p>
         {action.action === "pay" ? <>
           <p className="muted">Record payment only after collecting the full amount for this bill.</p>

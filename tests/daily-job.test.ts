@@ -138,7 +138,7 @@ it("records each tenant/channel receipt and prevents concurrent or later same-da
   await Promise.all([runDaily(), runDaily()]);
   expect(state.tenantDeliver).toHaveBeenCalledTimes(2);
   expect(state.tables.notification_log).toHaveLength(2);
-  for (const entry of state.tables.notification_log) expect(entry).toMatchObject({ status: "sent", recipient_tenant_id: "t", recipient_unit_id: "u", billing_month: "2025-12-01", provider_message_id: "provider-receipt" });
+  for (const entry of state.tables.notification_log) expect(entry).toMatchObject({ status: "sent", recipient_tenant_id: "t", recipient_unit_id: "u", billing_month: "2026-01-01", provider_message_id: "provider-receipt" });
   expect((await runDaily()).tenants).toMatchObject({ sent: 0, skipped: 2 });
 });
 it("isolates tenant channel failures and retries only the failed channel the next day", async () => {
@@ -155,6 +155,16 @@ it("fails closed when utility totals cannot be loaded", async () => {
   enableTenantReminders(); state.failTable = "utility_bills";
   await expect(runDaily()).rejects.toThrow("Could not read utility bills");
   expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+it("includes prior-month utilities in owner notices even when tenant reminders are disabled", async () => {
+  state.tables = reminderData() as unknown as typeof state.tables;
+  state.tables.settings[0].tenant_reminders_enabled = false;
+  state.tables.settings[0].email_enabled = true;
+  state.tables.settings[0].push_enabled = false;
+  await runDaily();
+  expect(state.tenantDeliver).not.toHaveBeenCalled();
+  expect(state.deliver.mock.calls[0][1]).toContain("₹11,145.51");
+  expect(state.deliver.mock.calls[0][1]).toContain("rent 2026-01, utilities 2025-12");
 });
 it("leaves work pending without claiming a delivery when the execution budget is exhausted", async () => {
   enableTenantReminders();

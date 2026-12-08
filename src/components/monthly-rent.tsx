@@ -1,21 +1,24 @@
 "use client";
 import { useRef, useState } from "react";
 import { CircleCheck, Clock3 } from "lucide-react";
-import { monthlyBillRows, monthlyTotals, monthLabel, paidFor, rupees } from "@/lib/rules";
+import { istToday, monthOf, monthlyBillRows, monthlyTotals, monthLabel, paidFor, rupees, shiftMonth, totalBillDueDate } from "@/lib/rules";
+import { tenantReminderPlan } from "@/lib/tenant-reminders";
+import { TenantEmailAlert } from "./tenant-email-alert";
 import type { Data, RentRecord, UtilityBill } from "@/lib/types";
 import { Button } from "./ui/button";
-import { totalBillDueDate } from "@/lib/tenant-reminders";
 
-export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPayment, onUtilityPayment, onUtilities }: {
+export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPayment, onUtilityPayment, onUtilities, onRefresh }: {
   data: Data; month: string; apartmentId: string; loaded: boolean; syncStatus: string;
   onPayment: (record: RentRecord) => void;
   onUtilityPayment: (bill: UtilityBill) => void;
   onUtilities: () => void;
+  onRefresh: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState<"Paid" | "Due">("Due");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const rows = monthlyBillRows(data, month, apartmentId);
   const totals = monthlyTotals(data, month, apartmentId);
+  const reminders = tenantReminderPlan(data, istToday(), month);
   const paid = rows.filter((row) => row.complete && row.due === 0);
   const due = rows.filter((row) => !row.complete || row.due > 0);
   const visible = selected === "Paid" ? paid : due;
@@ -30,7 +33,7 @@ export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPa
         <div><dt>Still due</dt><dd>{totals.available ? rupees(totals.due) : "Unavailable"}</dd></div>
       </dl>
       <div className="panel rent-panel">
-        <div className="section-heading"><div><h2>{monthLabel(month)}</h2><p>Each flat’s monthly bill = base rent + electricity + water. Recorded payments are deducted once.</p><p>Total bill due: {totalBillDueDate(month)} · Reminders begin the following day.</p></div></div>
+        <div className="section-heading"><div><h2>{monthLabel(month)}</h2><p>Full base rent for {monthLabel(month)} + electricity and water for {monthLabel(shiftMonth(month, -1))}. Mid-month move-ins pay the full month’s rent. Recorded payments are deducted once.</p><p>Total bill due: {totalBillDueDate(month)} · Reminders begin the following day.</p></div></div>
         <div className="rent-tabs" role="tablist" aria-label="Rent payment status">
           {tabs.map((tab, index) => {
             const Icon = tab === "Paid" ? CircleCheck : Clock3;
@@ -56,9 +59,9 @@ export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPa
               {row.paid > 0 && row.due > 0 && <small>Part-paid</small>}
             </div>
             <dl className="rent-amounts monthly-bill-amounts">
-              <div><dt>Base rent</dt><dd>{rupees(row.baseRent)}</dd></div>
-              <div><dt>Electricity</dt><dd>{data.utility_bills_error ? "Unavailable" : row.electricity ? rupees(row.electricityAmount) : "Not entered"}</dd></div>
-              <div><dt>Water</dt><dd>{data.utility_bills_error ? "Unavailable" : row.water ? rupees(row.waterAmount) : "Not entered"}</dd></div>
+              <div><dt>Base rent · {monthLabel(month)}</dt><dd>{rupees(row.baseRent)}</dd></div>
+              <div><dt>Electricity · {monthLabel(row.utilityMonth)}</dt><dd>{data.utility_bills_error ? "Unavailable" : row.electricity ? rupees(row.electricityAmount) : "Not entered"}</dd></div>
+              <div><dt>Water · {monthLabel(row.utilityMonth)}</dt><dd>{data.utility_bills_error ? "Unavailable" : row.water ? rupees(row.waterAmount) : "Not entered"}</dd></div>
               <div><dt>{row.complete ? "Final monthly bill" : "Subtotal so far"}</dt><dd>{totals.available ? rupees(row.expected) : "Unavailable"}</dd></div>
               <div><dt>Paid</dt><dd>{totals.available ? rupees(row.paid) : "Unavailable"}</dd></div>
               <div><dt>Balance due</dt><dd>{totals.available ? rupees(row.due) : "Unavailable"}</dd></div>
@@ -70,6 +73,12 @@ export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPa
               </div>)}
               {[row.electricity, row.water].filter((bill): bill is UtilityBill => !!bill && !bill.paid_on && bill.amount > 0).map((bill) => <Button key={bill.id} disabled={!totals.available} variant="secondary" onClick={() => onUtilityPayment(bill)}>Record {bill.kind} payment</Button>)}
               {!row.complete && <Button variant="ghost" onClick={onUtilities}>Enter utility bills</Button>}
+              {row.due > 0 && month <= monthOf(istToday()) && <TenantEmailAlert
+                key={`${row.unit.id}:${month}:${row.due}:${reminders.reminders.find((item) => item.unitId === row.unit.id)?.tenant.email}`}
+                unitId={row.unit.id} month={month} onRefresh={onRefresh}
+                reason={reminders.issues.find((item) => item.unitId === row.unit.id)?.reason
+                  || (!reminders.reminders.find((item) => item.unitId === row.unit.id)?.tenant.email ? "Add an email address in the tenant’s details." : undefined)}
+              />}
             </div>
           </li>)}</ul> : <div className="empty-state compact">
             <h3>{!rows.length ? "No bills for this month" : selected === "Due" ? "All monthly bills are settled" : "No fully paid monthly bills yet"}</h3>

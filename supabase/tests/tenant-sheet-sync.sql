@@ -7,7 +7,7 @@ do $$
 declare
   result jsonb; input jsonb; target uuid; tenant uuid; tenancy uuid;
   rent_count integer; tenant_count integer; rent_snapshot jsonb;
-  m date:=date_trunc('month',public.today_ist())::date;
+  m date:='2026-01-01';
 begin
   result:=public.import_units(jsonb_build_array(jsonb_build_object(
     'apartment_name','Tenant sheet sync test','flat_number','001','room_type','2BHK',
@@ -16,7 +16,7 @@ begin
   target:=(result->0->>'id')::uuid;
   input:=jsonb_build_object('unit_id',target,'expected_tenancy_id',null,
     'apartment_name','tenant SHEET sync test','flat_number','001','resident_name','Sheet Resident',
-    'phone','+919876543210','email','resident@example.test','start_date',m,
+    'phone','+919876543210','email','resident@example.test','start_date',m+14,
     'allotted_rent',1,'room_type','tampered');
   result:=public.sync_tenants(jsonb_build_array(input));
   assert (result->0->>'ok')::boolean;
@@ -40,7 +40,7 @@ begin
   assert (select count(*) from tenants)=tenant_count;
   assert (select count(*) from rent_records)=rent_count;
   assert (select jsonb_agg(to_jsonb(r)) from rent_records r where unit_id=target)=rent_snapshot;
-  assert exists(select 1 from tenancies where id=tenancy and tenant_id=tenant and start_date=m);
+  assert exists(select 1 from tenancies where id=tenancy and tenant_id=tenant and start_date=m+14);
 
   result:=public.sync_tenants(jsonb_build_array(input||jsonb_build_object('phone','','email','')));
   assert (result->0->>'ok')::boolean;

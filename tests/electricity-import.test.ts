@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { electricityCSVTemplate, saveElectricityImport, validateElectricityImport } from "../src/lib/electricity-import";
-import { flatMonthlyBill } from "../src/lib/rules";
+import { flatMonthlyBill, shiftMonth } from "../src/lib/rules";
 import { emptyData, type Data, type UtilityBill } from "../src/lib/types";
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/supabase", () => ({ rpc }));
@@ -12,7 +12,7 @@ const data: Data = { ...emptyData,
     { id: "u2", apartment_id: "a", flat_number: "302", unit_type: "3BHK", allotted_rent: 12000, active: true, next_rent: null, next_rent_month: null },
     { id: "u3", apartment_id: "b", flat_number: "001", unit_type: "1BHK", allotted_rent: 8000, active: false, next_rent: null, next_rent_month: null },
   ],
-  rent_records: [{ id: "r", unit_id: "u1", tenancy_id: "te", month, amount_due: 10000, due_date: "2025-11-05" }],
+  rent_records: [{ id: "r", unit_id: "u1", tenancy_id: "te", month: "2025-12-01", amount_due: 10000, due_date: "2025-12-05" }],
 };
 const source = "Electricity bill(Nov)\r\n" + electricityCSVTemplate + "Example Apartment,001,123.45";
 const existing: UtilityBill = { id: "e", unit_id: "u1", kind: "electricity", month, consumed_units: 100, unit_rate: 7.25, amount: 725, version: 3, paid_on: null, payment_mode: null, payment_note: "" };
@@ -90,11 +90,11 @@ describe("saving electricity imports and rent synchronization", () => {
     const electricity: UtilityBill = { ...existing, consumed_units: row.consumedUnits, unit_rate: row.rate, amount: row.amount };
     const water: UtilityBill = { ...existing, id: "w", kind: "water", amount: 250.5, consumed_units: null, unit_rate: null };
     const records = { ...data, utility_bills: [electricity, water] };
-    expect(flatMonthlyBill("u1", month, records)).toMatchObject({ baseRent: 10000, electricityAmount: 895.01, waterAmount: 250.5, expected: 11145.51, due: 11145.51, complete: true });
+    expect(flatMonthlyBill("u1", shiftMonth(month, 1), records)).toMatchObject({ baseRent: 10000, electricityAmount: 895.01, waterAmount: 250.5, expected: 11145.51, due: 11145.51, complete: true });
     const rentPaid: Data = { ...records, payments: [{ id: "p", rent_record_id: "r", amount: 10000, paid_on: "2025-11-10", mode: "cash", reference: "", note: "", voided_at: null, void_reason: null, created_at: "2025-11-10" }] };
-    expect(flatMonthlyBill("u1", month, rentPaid).due).toBe(1145.51);
-    expect(flatMonthlyBill("u1", month, { ...rentPaid, utility_bills: [{ ...electricity, paid_on: "2025-11-10" }, water] }).due).toBe(250.5);
-    expect(flatMonthlyBill("u1", month, { ...rentPaid, utility_bills: records.utility_bills.map((bill) => ({ ...bill, paid_on: "2025-11-10" })) }).due).toBe(0);
-    expect(flatMonthlyBill("u1", month, { ...records, utility_bills: [electricity] }).complete).toBe(false);
+    expect(flatMonthlyBill("u1", shiftMonth(month, 1), rentPaid).due).toBe(1145.51);
+    expect(flatMonthlyBill("u1", shiftMonth(month, 1), { ...rentPaid, utility_bills: [{ ...electricity, paid_on: "2025-11-10" }, water] }).due).toBe(250.5);
+    expect(flatMonthlyBill("u1", shiftMonth(month, 1), { ...rentPaid, utility_bills: records.utility_bills.map((bill) => ({ ...bill, paid_on: "2025-11-10" })) }).due).toBe(0);
+    expect(flatMonthlyBill("u1", shiftMonth(month, 1), { ...records, utility_bills: [electricity] }).complete).toBe(false);
   });
 });
