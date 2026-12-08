@@ -221,6 +221,36 @@ svg {
   width: 32px;
   height: 32px;
 }
+.top-actions > .profile-trigger {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #dfe6d9;
+  cursor: pointer;
+}
+.profile-sections {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 24px;
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+}
+.profile-sections summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.profile-sections > section,
+.profile-sections > details {
+  border-top: 1px solid #dfe6d9;
+  padding-top: 12px;
+}
 .sidebar-footer strong {
   display: block;
   font-size: 11px;
@@ -1826,7 +1856,7 @@ hr {
   }
   .breadcrumbs,
   .today,
-  .top-actions > .avatar {
+  .top-actions > .avatar:not(.profile-trigger) {
     display: none;
   }
   .top-actions {

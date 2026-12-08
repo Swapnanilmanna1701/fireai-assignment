@@ -43,6 +43,14 @@ Sign-in and sign-up stay available if session verification fails. Background che
 
 The app needs project keys, not a custom `JWT_SECRET` or an issued user's access token. Set `SUPABASE_SERVICE_ROLE_KEY` only on the server for scheduled jobs. See [Supabase email/password authentication](https://supabase.com/docs/guides/auth/passwords) and [Auth error codes](https://supabase.com/docs/guides/auth/debugging/error-codes).
 
+### Personal profile
+
+Open the account avatar or **Settings → Account → Edit profile** on desktop or mobile. The dedicated window loads the current account and lets users create, view, edit, or delete their optional full name, contact phone, street address, city, state/region, postal code, and country. Deletion requires confirmation and clears only these details; it does not delete the login or rental records.
+
+Personal details live in the signed-in user's Supabase Auth metadata under `bhara_profile`. No new database migration or service-role browser access is required. They are not workspace rental records, authorization claims, or part of the rental backup. Contact phone is a profile field, not an SMS login identity. Other Auth metadata is preserved.
+
+The same window supports email and password changes using [Supabase `updateUser`](https://supabase.com/docs/reference/javascript/auth-updateuser). Email changes may require confirmation at the old and new addresses, depending on the project's Auth settings; the UI shows pending changes without claiming the login address already changed. Password changes send the current password and validate the new password and confirmation. Supabase enforces the project's password security settings, including whether to require the current password. If recent authentication is required, sign out and sign in again. Offline, validation, rate-limit, and Auth failures leave the form available for correction or retry.
+
 ## Enter the real records
 
 Use **Settings → Import CSV**, or **Import rent sheet** on the empty dashboard. Download the blank template there, or use `public/rent_units.csv`.
@@ -150,7 +158,7 @@ Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/
 
 Verification in the implementation environment:
 
-- **75 unit tests passed**, including registration validation, confirmation/resend outcomes, authentication error handling, token rejection, sign-in without role queries, authenticated API access, and public-key configuration checks.
+- **93 unit tests passed**, including registration validation, confirmation/resend outcomes, authentication error handling, token rejection, sign-in without role queries, authenticated API access, public-key configuration checks, profile CRUD/validation, metadata isolation, and credential updates.
 - **TypeScript, production web build, and static mobile export passed.**
 - Web build reports missing optional `web-push` / `nodemailer` adapters here. Registry DNS/network access was blocked; the core stack was installed from the machine's existing package cache.
 - **Browser tests could not run:** the sandbox denied the localhost server, and a direct installed-Chrome launch also failed.

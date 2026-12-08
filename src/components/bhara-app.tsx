@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/lib/use-workspace-auth";
 import { AuthForm } from "./auth-form";
+import { ProfileDialog } from "./profile-dialog";
+import { readPersonalDetails } from "@/lib/profile";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import {
@@ -73,7 +75,7 @@ import {
 import { download, toCSV } from "@/lib/csv";
 type Tab = (typeof copy.navigation)[number];
 type Modal =
-  | { kind: "import" | "unit" | "setup" | "settings" | "install" }
+  | { kind: "import" | "unit" | "setup" | "settings" | "install" | "profile" }
   | { kind: "detail" | "movein" | "moveout" | "rent"; unit: Unit }
   | { kind: "payment"; record: RentRecord; payment?: Payment }
   | { kind: "void"; payment: Payment }
@@ -527,7 +529,11 @@ export default function BharaApp() {
             >
               <Bell size={20} />
             </button>
-            <span className="avatar small">{ui.o}</span>
+            {session && (
+              <button className="avatar small profile-trigger" aria-label="My profile" onClick={() => open({ kind: "profile" })}>
+                {(readPersonalDetails(session.user).fullName || session.user.email || "U").slice(0, 1).toUpperCase()}
+              </button>
+            )}
           </div>
         </header>
         <main>
@@ -1072,7 +1078,11 @@ export default function BharaApp() {
               {session && (
                 <section className="panel" aria-label="Account">
                   <h2>Account</h2>
+                  <p>{readPersonalDetails(session.user).fullName}</p>
                   <p>{session.user.email}</p>
+                  <Button variant="secondary" onClick={() => open({ kind: "profile" })}>
+                    Edit profile
+                  </Button>{" "}
                   <Button
                     variant="secondary"
                     onClick={() => void auth.signOut().catch((e) => setError(e.message))}
@@ -1333,8 +1343,11 @@ export default function BharaApp() {
           {notice}
         </div>
       )}
+      {modal?.kind === "profile" && session && supabase && (
+        <ProfileDialog key={session.user.id} client={supabase} userId={session.user.id} onClose={() => setModal(null)} />
+      )}
       <Dialog
-        open={!!modal}
+        open={!!modal && modal.kind !== "profile"}
         onClose={() => setModal(null)}
         title={
           modal?.kind === "detail"
