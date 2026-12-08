@@ -75,6 +75,15 @@ try {
       (await readFile(
         new URL("../supabase/tests/authentication.sql", import.meta.url),
         "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/tenant-import.sql", import.meta.url),
+        "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/utility-bills.sql", import.meta.url),
+        "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/tenant-reminders.sql", import.meta.url),
+        "utf8",
       )),
   );
   console.log(

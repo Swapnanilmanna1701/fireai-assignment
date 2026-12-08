@@ -1,6 +1,6 @@
 "use client";
 import { ui } from "@/lib/copy";
-import { useRef, useState, type ReactNode, type FormEvent } from "react";
+import { useMemo, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { Upload, FileSpreadsheet, Check, Loader2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { rpc } from "@/lib/supabase";
 import { istToday, paidFor, rupees } from "@/lib/rules";
-import { paymentSchema, unitSchema, unitTypes } from "@/lib/validation";
+import { apartmentNameSchema, paymentSchema, unitSchema, unitTypes } from "@/lib/validation";
 import { validateImport, download, unitCSVTemplate } from "@/lib/csv";
 import type { Data, Payment, RentRecord, Settings, Unit } from "@/lib/types";
 export function Field({
@@ -204,12 +204,27 @@ export function PaymentForm({
     </form>
   );
 }
+export function ApartmentForm({ data, onSaved }: { data: Data; onSaved: (id: string) => Promise<void> }) {
+  return <Form label="Add apartment" onSubmit={async (form) => {
+    const parsed = apartmentNameSchema.safeParse(form.get("name"));
+    if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+    if (data.apartments.some((apartment) => apartment.name.trim().toLowerCase() === parsed.data.toLowerCase()))
+      throw new Error("An apartment with this name already exists. Select it from the apartment dropdown.");
+    const id = await rpc("create_apartment", { p_name: parsed.data });
+    await onSaved(id);
+  }}>
+    <Field label="Apartment name"><input name="name" required maxLength={150} placeholder="e.g. Green View Apartments" /></Field>
+    <p className="muted">Create the apartment first, then add its flats.</p>
+  </Form>;
+}
 export function UnitForm({
   data,
   onSaved,
+  apartmentId,
 }: {
   data: Data;
-  onSaved: () => Promise<void>;
+  onSaved: (apartmentId?: string) => Promise<void>;
+  apartmentId?: string;
 }) {
   return (
     <Form
@@ -231,11 +246,13 @@ export function UnitForm({
           p_rent: unit.allotted_rent,
           p_start: unit.start_date,
         });
-        await onSaved();
+        await onSaved(data.apartments.find((apartment) => apartment.name.trim().toLowerCase() === unit.apartment_name.toLowerCase())?.id);
       }}
     >
       <Field label="Apartment name">
-        <input
+        {apartmentId ? <select name="apartment" defaultValue={data.apartments.find((apartment) => apartment.id === apartmentId)?.name} required>
+          {data.apartments.map((apartment) => <option key={apartment.id} value={apartment.name}>{apartment.name}</option>)}
+        </select> : <><input
           name="apartment"
           list="apartments"
           maxLength={150}
@@ -253,7 +270,7 @@ export function UnitForm({
           ].map((n) => (
             <option key={n}>{n}</option>
           ))}
-        </datalist>
+        </datalist></>}
       </Field>
       <div className="form-row">
         <Field label="Room / flat number">
@@ -377,13 +394,28 @@ export function ImportForm({
   data: Data;
   onSaved: () => Promise<void>;
 }) {
-  const [rows, setRows] = useState<ReturnType<typeof validateImport>>([]);
+  const [source, setSource] = useState<string | null>(null);
+  const [defaultRent, setDefaultRent] = useState("");
+  const [startDate, setStartDate] = useState(istToday());
+  const [rowRents, setRowRents] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [report, setReport] = useState<
-    { row: number; ok: boolean; error?: string }[] | null
+    { row: number; line?: number; ok: boolean; error?: string }[] | null
   >(null);
+  const preview = useMemo(() => {
+    if (source === null) return { rows: [], error: "" };
+    try {
+      const existing = data.units.map((unit) => `${data.apartments.find((apartment) => apartment.id === unit.apartment_id)?.name}/${unit.flat_number}`);
+      const rows = validateImport(source, existing, { rent: defaultRent, startDate, rowRents });
+      if (rows.length > 500) throw new Error("Import at most 500 rows at a time");
+      return { rows, error: "" };
+    } catch (error) {
+      return { rows: [], error: (error as Error).message };
+    }
+  }, [source, data.units, data.apartments, defaultRent, startDate, rowRents]);
+  const rows = preview.rows;
   const valid = rows.filter((r) => r.row);
   async function read(file?: File) {
     if (!file || inFlight.current) return;
@@ -391,20 +423,13 @@ export function ImportForm({
     setBusy(true);
     setError("");
     setReport(null);
-    setRows([]);
+    setSource(null);
+    setRowRents({});
     try {
       if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file. Export Excel or Google Sheets as CSV first.");
       if (file.size > 2_000_000) throw new Error("Use a CSV smaller than 2 MB");
-      const existing = data.units.map(
-        (u) =>
-          `${data.apartments.find((a) => a.id === u.apartment_id)?.name}/${u.flat_number}`,
-      );
-      const parsed = validateImport(await file.text(), existing);
-      if (parsed.length > 500)
-        throw new Error("Import at most 500 rows at a time");
-      setRows(parsed);
+      setSource(await file.text());
     } catch (e) {
-      setRows([]);
       setError((e as Error).message);
     } finally {
       inFlight.current = false;
@@ -415,15 +440,15 @@ export function ImportForm({
     <div className="form">
       <div className="import-help">
         <FileSpreadsheet size={28} />
-        <p>{ui.useYourOwnRentSheetOccupiedRowsNeed}</p>
+        <p>Upload a sheet with Apartment Name, Unit Number, and Type. Blank apartment cells continue the apartment from the row above.</p>
       </div>
       <details className="csv-format">
         <summary>CSV format and examples</summary>
-        <p>Required: apartment_name, room_number, unit_type, monthly_rent, start_date.</p>
-        <p>Use 1BHK, 2BHK, or 3BHK for unit_type; other labels such as Small unit are also accepted. Rent is a whole-rupee amount. Dates use YYYY-MM-DD and cannot be in the future.</p>
-        <p>Optional: resident_name, phone, email. A resident name requires a phone number. Leave all three blank for a vacant unit.</p>
-        <pre>{unitCSVTemplate}{`Example Apartments,101,1BHK,8000,${istToday()},,,\nExample Apartments,102,2BHK,12000,${istToday()},,,\nExample Apartments,103,3BHK,18000,${istToday()},,,`}</pre>
-        <p>Replace example values with your actual records. The older flat_number, room_type, and allotted_rent headers are also accepted.</p>
+        <p>Use these exact columns: Apartment Name, Unit Number, Type. The Table 1 title row is accepted but optional.</p>
+        <pre>{unitCSVTemplate}{"Example Apartments,101,2BHK\n,102,2BHK\n,301,3BHK\nAnother Apartment,101,1BHK\n,102,2BHK"}</pre>
+        <p>Name each apartment on its first row, then leave its following apartment cells blank. Use types such as 1BHK, 2BHK, or 3BHK.</p>
+        <p>Enter rent and the vacancy tracking date in the preview below. These unit-only rows create vacant flats; use Mark occupied in Units to add their residents.</p>
+        <p>Previous detailed CSV files with rent, dates, and resident columns are still supported and use their own values.</p>
       </details>
       <Button
         variant="secondary"
@@ -438,7 +463,7 @@ export function ImportForm({
       </Button>
       <label className="upload">
         <Upload />
-        <strong>{ui.chooseRentUnitsCsv}</strong>
+        <strong>Choose units CSV</strong>
         <span>{ui.csvUpTo2Mb}</span>
         <input
           type="file"
@@ -447,7 +472,15 @@ export function ImportForm({
           disabled={busy}
         />
       </label>
-      {rows.length > 0 && (
+      {!report && rows.some((row) => row.needsSetup) && <fieldset disabled={busy}>
+        <Field label="Default monthly rent (₹)" hint="Apply a common rent to the sheet, or enter different rents for individual flats below. No amount is assumed.">
+          <input type="number" min="0" max="10000000" step="1" value={defaultRent} onChange={(event) => setDefaultRent(event.target.value)} />
+        </Field>
+        <Field label="Track vacancy from" hint="Applies to every flat in this sheet. For existing residents, choose a date on or before their move-in dates, then use Mark occupied after importing.">
+          <input type="date" min="2000-01-01" max={istToday()} required value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+        </Field>
+      </fieldset>}
+      {rows.length > 0 && !report && (
         <>
           <p>
             <strong>
@@ -467,9 +500,15 @@ export function ImportForm({
                 <strong>
                   {r.row
                     ? `${r.row.apartment_name} · ${r.row.flat_number} · ${r.row.room_type}`
-                    : r.error}
+                    : r.input
+                      ? `${r.input.apartment_name || "Missing apartment"} · ${r.input.flat_number} · ${r.input.room_type}`
+                      : r.error}
                 </strong>
-                {r.row && <span>{rupees(r.row.allotted_rent)}</span>}
+                {r.needsSetup && r.input ? <Field label={`Monthly rent (₹), line ${r.line}`}>
+                  <input type="number" min="0" max="10000000" step="1" disabled={busy} value={rowRents[r.line] ?? defaultRent}
+                    onChange={(event) => setRowRents((previous) => ({ ...previous, [r.line]: event.target.value }))} />
+                </Field> : r.row && <span>{rupees(r.row.allotted_rent)}</span>}
+                {r.input && r.error && <p className="error">{r.error}</p>}
               </div>
             ))}
           </div>
@@ -484,14 +523,14 @@ export function ImportForm({
             .map((r) => (
               <p className="error" key={r.row}>
                 {ui.line}
-                {valid[r.row - 1]?.line}: {r.error}
+                {r.line ?? r.row}: {r.error}
               </p>
             ))}
         </div>
       )}
-      {error && (
+      {(error || preview.error) && (
         <p role="alert" className="error">
-          {error}
+          {error || preview.error}
         </p>
       )}
       {!report ? (
@@ -506,7 +545,7 @@ export function ImportForm({
               const result = await rpc("import_units", {
                 p_rows: valid.map((r) => r.row),
               });
-              setReport(result);
+              setReport(result.map((row: { row: number; ok: boolean; error?: string }) => ({ ...row, line: valid[row.row - 1]?.line })));
             } catch (e) {
               setError((e as Error).message);
             } finally {

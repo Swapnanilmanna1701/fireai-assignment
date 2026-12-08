@@ -22,7 +22,7 @@ The main app is `src/components/bhara-app.tsx`. Authentication lives in `src/lib
 
 ## Connect Supabase
 
-1. Use a dedicated Supabase project. For a new database, apply `001_bhara.sql`, `002_auth_rbac.sql`, and `003_simple_auth.sql` from `supabase/migrations`, in that order. For the existing installation with migrations 001 and 002 applied, run **only `003_simple_auth.sql`**. Migration 003 removes role checks and role-management functions, preserves rental/audit data, and refreshes the API schema cache. Previous migration files remain as installation history.
+1. Use a dedicated Supabase project. For a new database, apply migrations `001_bhara.sql` through `007_tenant_reminders.sql` from `supabase/migrations`, in filename order. Existing installations should apply only missing migrations. Migration 003 removes role checks; migration 004 enables standalone apartment creation; migration 005 enables authenticated tenant CSV imports and permits empty phone numbers for imported residents; migration 006 adds utility billing, the default electricity rate, and utility records in full backups; migration 007 adds tenant reminder contacts, settings, and delivery tracking. Existing records are preserved. Previous migration files remain as installation history.
 2. Enable email/password authentication and **Allow new users to sign up** in Supabase Auth. Turn **Confirm email OFF** for the requested email/password-to-JWT flow. Set **Authentication → URL Configuration → Site URL** to the app origin (`http://127.0.0.1:3000` locally, the HTTPS deployment URL in production). Confirmation email delivery is not required for this flow. SMTP configuration is separate from credential verification.
 3. Fill `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (preferred), or `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Restart the development server after changing public environment values.
 4. Choose **Sign up** to create an account and receive a session immediately, or **Sign in** with an existing email and password. No `app_users` insert, owner approval, or email-link step is needed. Supabase issues the JWT and refresh token; the app does not generate competing JWTs.
@@ -60,35 +60,44 @@ CSV import is also available under **Settings → Import CSV**. Download the bla
 Standard template:
 
 ```csv
-apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email
-Example Apartments,101,1BHK,8000,2026-01-01,,,
-Example Apartments,102,2BHK,12000,2026-01-01,,,
-Example Apartments,103,3BHK,18000,2026-01-01,,,
+Table 1
+Apartment Name,Unit Number,Type
+Example Apartments,101,2BHK
+,102,2BHK
+,301,3BHK
+Another Apartment,101,1BHK
+,102,2BHK
 ```
 
-- `apartment_name`, `room_number`, `unit_type`, `monthly_rent`, and `start_date` are required. Replace the example values with actual records.
-- Older headers `flat_number`, `room_type`, and `allotted_rent` still work as aliases for room number, unit type, and monthly rent. Headers can be reordered; duplicate or unknown columns are rejected. Do not include both names for the same column.
+- This matches the supplied `Sheet 2-Table 1.csv` layout: an optional `Table 1` title row and exactly three unit columns. Put the apartment name on the first row of each building; blank apartment cells inherit the most recent name in that file. The first flat must have an apartment name. The downloadable template contains only the title and column headers; example records are not seeded.
+- The sheet has no financial or occupancy data. After choosing it, enter a default monthly rent or individual rents in the preview, and confirm **Track vacancy from** (initially today, applied to all rows). For existing residents, choose a date on or before their move-in dates so the tenancy can be recorded afterwards. Blank rent is not treated as zero. Imports create vacant flats; use **Mark occupied** in Units to add their residents. The app keeps the CSV's three-column layout unchanged.
+- Previous detailed CSVs remain supported: `apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email`, including the older `flat_number`, `room_type`, and `allotted_rent` aliases. Detailed files use their own rent/date/resident values and require apartment names on every row. Headers can be reordered; duplicate or unknown columns are rejected. Do not include both names for the same column.
 - Unit types such as `1 bhk`, `2bhk`, and `3BHK` are normalized to `1BHK`, `2BHK`, and `3BHK` in both manual entry and import. Other labels remain supported.
 - An occupied row needs `resident_name` and `phone`. Email is optional.
 - For a vacant unit, leave the resident fields empty and use the vacancy start date.
 - For an occupied unit, use the move-in date. Rent records are created from that month through the current month. If historical rent differed, adjust those month's records against the notebook before adding payments.
 - Dates are `YYYY-MM-DD`, from 2000 through today in IST. Money is a non-negative whole-rupee amount, up to ₹1,00,00,000.
 - Apartment/flat pairs are case-insensitively unique. Invalid and duplicate rows are reported. Valid rows can still be imported; each row is transactional.
-- Import up to 500 rows / 2 MB. The intended setup is **17 units: 9 3BHK and 8 smaller units**. The split between buildings and the smaller unit's label must come from the owner.
+- Import up to 500 rows / 2 MB. Unit types and apartment grouping come from the uploaded sheet; the app does not replace them with the earlier PRD estimates.
 - Do not upload tenant details, screenshots, backups, or credentials to a public repository.
 
-No notebook, CSV, owner email, unit rents, or Supabase project was supplied with the PRD. Those are still required for live setup and reconciliation.
+The supplied unit sheet is read locally for validation and is not copied into the public template or repository fixtures. Actual rents, vacancy dates, and resident details still need to be entered before live reconciliation.
 
 ## Available workflows
 
-- **Rent:** a dedicated monthly resident list with **Paid** and **Due** tabs, counts, expected/collected/outstanding totals, apartment and month filters, and a Record payment action. Due includes unpaid, part-paid, and overdue rent. Paid means the monthly balance is zero, including zero-charge rent records. Each row belongs to its billed tenancy, so former residents and tenant changes within a month remain accurate; vacant units without a rent record are excluded. Late payments settle their original rent month, and corrections/voids recalculate the tabs automatically.
+- **Rent:** one combined monthly bill per flat: **base rent + electricity + water**. The Paid/Due tabs, Home totals and cards, History charts, flat details, and monthly CSV use the same calculation. Each row shows all three charges, total, payments received, and balance due. Existing payments reduce only their own charge and are counted once. Utilities are counted once per flat even when multiple tenants have rent records in the month; those records retain their original resident names and individual payment actions. Utility-only bills and inactive flats with historical charges are included. Rent and utility payments can be recorded directly from the Rent page using their existing payment flows. Late receipts settle the original billing month. A bill is final only after both utility entries exist, and appears in Paid only when the full balance is settled. Missing bills show **Not entered**, with a provisional subtotal; enter an explicit zero bill where no utility charge applies. Utility data errors hide combined totals rather than silently showing base rent as the final amount.
 
 - **Home:** month and apartment filters, expected/collected/due totals, collection rate, grouped status cards, overdue attention list, vacancy counts, and a history chart.
-- **Units:** apartment/status/search filters; resident, tenancy, vacancy, payment, and audit histories; tap-to-call and manual WhatsApp links.
+- **Units:** dedicated apartment/flat management with **Add apartment**, an apartment dropdown, and a table of flat number, type, current occupancy, current resident, and rent. Empty apartments can be created before any flats. **Add unit** preselects the chosen apartment. Search and occupancy filters narrow the table; **View details** opens tenancy, vacancy, payment, and audit history. **Mark occupied** collects tenant details through the existing move-in flow, and **Mark vacant** confirms the move-out date. Occupancy is derived from current tenancy dates, independently of selected rent months or unpaid historical bills. Changes refresh immediately and through the existing automatic sync.
 - **Payments:** prefilled balance, Cash/UPI/Bank, payment date, reference and note; multiple instalments; correction and void-with-reason. Repeat saves use an idempotency key. The database locks the rent record before checking its balance, preventing concurrent overpayment.
+- **Tenants:** dedicated current-resident table with name, apartment, flat number, monthly rent, and flat type. It reads the same tenancies as Units: marking a flat occupied adds its resident here; marking it vacant removes the resident from this current list while retaining history. Search and apartment filters also control the CSV export. Changes refresh after saving and through the existing automatic sync.
+- **Tenant CSV:** use **Tenants → Import tenants CSV** and download its blank template. The exact headers are `Name,Apartment Name,Flat number,Rent,Flat Type` (order and capitalization may vary). Include an apartment name on every row. Rent must be whole rupees between 0 and 10,000,000; format flat numbers such as `001` as text in spreadsheets. Choose the move-in date in the preview; it applies to every row and creates full monthly rent records from that month. Use separate imports for different move-in dates. Phone/email remain blank. Existing vacant flats are matched by apartment and flat number; their type must match. Missing apartments/flats are created. Occupied or inactive flats and duplicate rows are rejected without replacing residents. Each failed row rolls back completely, and results identify its CSV line. The limit is 500 rows / 2 MB. Exports use these same five columns, escape spreadsheet formulas, and contain current filtered residents only; they do not include move-in dates, deposits, contact information, or rental history. Use the full backup for that history. Reimporting an occupied flat is rejected, so exports cannot overwrite current tenants.
 - **Tenancies:** move in/out, immediate move-in month rent, optional deposit, preserved history. Move-out preserves that month's bill. It cannot be backdated before an already generated later rent month; reconcile that history with the builder first rather than silently removing rent/payment records.
+- **Utilities:** a dedicated section with **Electricity** and **Water** tabs, billing-month selection, and apartment filtering. Both tables show apartment name, flat number, amount, and collection status. Electricity also shows **consumed kWh for that month** (not a cumulative meter reading), the saved per-unit rate, and the calculated amount. Water amounts are entered directly. Active flats without bills are marked **Not entered**, never assumed to owe zero; inactive flats retain their historical bills. There is one bill per flat, month, and utility type.
+- **Electricity rate:** no rate is invented or seeded. Use **Utilities → Electricity → Set default rate** with the confirmed applicable ₹/kWh, then enter consumption using **Add bill** for each flat. The rate is editable per bill and stored with it. Changing the default does not rewrite existing bills. Calculation is `round(consumed kWh × ₹/kWh, 2)` and is recomputed in PostgreSQL; inputs accept two decimal places. This is a per-unit collection calculator, not an automatic provider slab/tax/fixed-charge engine.
+- **Utility collections:** recorded bills contribute to Billed/Collected/Due totals for the selected month, type, and apartment. **Record payment** records the full amount with date, mode, and optional note. Partial utility payments are not supported. **Reverse payment** requires a reason; payment and bill corrections remain in the audit history (also shown under the flat's Change history). Paid bills must be reversed before editing, and stale edits are rejected. Utility receipts remain separate records, and their charges and collected amounts are included in the combined monthly bill and totals. Bills auto-refresh every 30 seconds while online and after changes. Missing utility setup preserves access to the rental workspace and clearly marks combined totals unavailable. No migration beyond `006_utility_bills.sql` is needed for combined billing.
 - **Rent changes:** apply from next month. Existing monthly snapshots stay unchanged. An individual month's amount can be adjusted, but cannot be reduced below recorded payments.
-- **History:** recorded months only, 6/12/all-month chart, month CSV and full payment-history CSV. CSV exports neutralize spreadsheet formulas.
+- **History:** months with rent or utility bills, 6/12/all-month chart, combined monthly CSV (one row per flat with the three charge components and completion status), and a separate base-rent receipt CSV. CSV exports neutralize spreadsheet formulas. Scheduled overdue notifications continue to use base-rent due dates and balances.
 - **Settings:** notification channels, repeat gaps, due day, preferred alert time, test alerts, push registration, import, full application backup, install help, and delivery logs.
 
 All business dates use Asia/Kolkata. Unpaid rent becomes overdue after its stored due date (default: the 5th). A vacancy beginning January 1 is **not** flagged January 16; it is flagged January 17. Rent is not automatically prorated. A turnover month may contain bills for two tenancies; adjust their amounts manually if appropriate. Open vacancy estimates use the rent captured when the vacancy began, and closed vacancies retain their days and estimate.
@@ -123,6 +132,63 @@ The job catches up missing rent months even after downtime. It generates one com
 `alert_time` is a saved preference, **not a hosting scheduler API**. To change delivery time, the builder must update the UTC cron expression in `vercel.json` and redeploy. The default works immediately once deployed/configured. Free host timing and service eligibility must be checked at launch; this repository does not guarantee a ₹0 production bill.
 
 Push alerts go to all registered devices in the shared workspace, without a role filter. A provider can accept a message immediately before a process crashes. Resend's idempotency header and a stable push notification tag reduce duplicate effects, but SMTP/Telegram do not provide cross-system exactly-once delivery. Review any interrupted delivery during the pilot. Partial push failure is logged for the channel and can retry devices that already received the message.
+
+## Automatic tenant bill reminders
+
+For a **personal Gmail sender**, the existing SMTP adapter can send from your Gmail address without a custom domain. Turn on Google 2-Step Verification and generate an [App Password](https://support.google.com/accounts/answer/185833) for Bhara if your account supports that option. Install `nodemailer` with `npm install nodemailer --save-optional` on a machine with registry access, then set these server environment values:
+
+```env
+RESEND_API_KEY=
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=your-address@gmail.com
+SMTP_PASSWORD=your-google-app-password
+EMAIL_FROM="Bhara <your-address@gmail.com>"
+```
+
+Replace the placeholders with your own values; enter the App Password without its display spaces, never your normal Google password. Keep `RESEND_API_KEY` empty because a nonempty key takes precedence over SMTP. Google's [SMTP documentation](https://developers.google.com/workspace/gmail/imap/imap-smtp) specifies port 465 for implicit TLS. Use the same sender address in `SMTP_USER` and `EMAIL_FROM`, restart the server after editing `.env.local`, and apply the same values to the deployment. Personal Gmail has sending limits shared with your normal mailbox use. Outlook and other providers may require different authentication; these Gmail values do not apply to them.
+
+First configure the owner's email channel in Settings and use **Send test alert** to check delivery to your own inbox. Then enable each resident's email channel and the global tenant reminder switch. Provider settings belong in the application server environment; changing Supabase Auth SMTP does not configure rental reminders.
+
+The previous calendar month's **base rent + electricity + water** is due on the **5th of the following month**. The daily job first sends overdue notices on the **6th at 09:30 IST** by default. For example, November's bill is due December 5 and its first reminder is eligible December 6. Each tenant receives a separate message showing the apartment, flat, billing month, due date, three charges, total, payments received, and outstanding balance. Fully paid bills are excluded. Existing owner alerts and stored base-rent due dates remain separate.
+
+To activate:
+
+1. Apply `supabase/migrations/007_tenant_reminders.sql` in the Supabase SQL editor after migrations 001–006.
+2. Configure application email using `RESEND_API_KEY` and `EMAIL_FROM`, or the SMTP variables in `.env.example` (SMTP needs `nodemailer`). This is separate from Supabase Auth email configuration. Use an authorized sender address/domain.
+3. Configure **Meta WhatsApp Cloud API** with a business sender and an approved text template. Set the server-only variables `WHATSAPP_API_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_RENT_TEMPLATE`, and `WHATSAPP_TEMPLATE_LANGUAGE`; `.env.example` lists them. The phone number ID is Meta's sender ID, not the recipient phone number. Use a production token authorized for that sender. This adapter uses Meta directly; Twilio credentials will not work.
+4. Under **Tenants → Reminder contact**, enter each resident's email and WhatsApp number including country code, such as `+919876543210`, and enable their channels. Enable WhatsApp only for residents who have agreed to receive those reminders. CSV imports leave contact details and channels unset. Contacts are editable without changing occupancy; historical bill recipients can also be edited from the Settings preview.
+5. Complete the previous month's electricity and water entries, including explicit zero bills when there is no charge. Under **Settings → Tenant bill reminders**, review the message previews, enable automatic reminders, and save. Global and per-resident switches default to off.
+6. Set these same secrets on the deployed web server, including `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET`, and deploy with the existing `vercel.json` schedule. Updating `.env.local`, running the local app, or installing the static Android export does not create a scheduled server job. Other hosts must schedule an authenticated GET to `/api/cron/daily` with `Authorization: Bearer <CRON_SECRET>`.
+
+Follow Meta's [WhatsApp use-case setup guide](https://developers.facebook.com/documentation/development/create-an-app/whatsapp-use-case#api-setup) in your signed-in app dashboard: **Use cases → WhatsApp → Customize → API Setup**. Add and verify your production sending number and business profile, then add a payment method for business-initiated messages. Copy that sender's **Phone number ID** into `WHATSAPP_PHONE_NUMBER_ID`; the visible phone number and account ID are different values. API Setup generates short-lived testing tokens. For scheduled reminders, use **Configuration → Permanent token** to follow the system-user setup and put its token in `WHATSAPP_ACCESS_TOKEN`; renew it according to the expiration Meta assigns. The WhatsApp use case includes `public_profile`, `whatsapp_business_management`, and `whatsapp_business_messaging`; the app does not need optional marketing permissions or programmatic business-portfolio access for sending rent reminders. Account verification, billing and token generation require access to your Meta account; a documentation link does not provide that access.
+
+Create the template through **Quickstart → Message Template**, using the body below. Keep `WHATSAPP_TEMPLATE_LANGUAGE` equal to its approved language code: `en` for English, or `en_US` for English (US). Do not replace it with Meta's sample `hello_world` template: this app sends eleven bill variables. After configuring the values, restart the local server or update deployment environment variables and redeploy. Webhook setup is separate; this integration submits outgoing reminders and does not receive incoming messages or delivery-status callbacks.
+
+Create a WhatsApp utility template with **11 positional body variables**, matching this text and order (choose the same approved template name and language in the environment):
+
+```text
+Hello {{1}},
+Your bill for {{2}}, Flat {{3}}, for {{4}} was due on {{5}}.
+
+Base rent: {{6}}
+Electricity: {{7}}
+Water: {{8}}
+Total bill: {{9}}
+Payments received: {{10}}
+Outstanding balance: {{11}}
+
+Please arrange payment of the outstanding balance. If you have already paid, contact the owner so the records can be updated.
+Bhara
+```
+
+The parameters are resident name, apartment, flat, billing month, due date, base rent, electricity, water, total bill, payments received, and outstanding balance. Supply representative sample values when submitting the template for approval. See Meta's [official template request example](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text) for the API format used by this integration.
+
+By default, each enabled channel sends once per flat/resident/billing month after the deadline. **Repeat every 3 days while unpaid** is optional. Failed channels retry on later daily runs without resending successful channels in once-only mode. Eligibility is recalculated from recorded payments each run. Claims prevent concurrent and same-day duplicates; interrupted claims become retryable after 24 hours. Only the previous calendar month is considered: missed or failed notices are caught up during the current month, not indefinitely across later months. Incomplete utility bills, missing billed tenants, or multiple tenants sharing a flat's monthly bill are flagged for review instead of sending an uncertain total.
+
+The job limits tenant delivery work to about 30 seconds, with up to three concurrent submissions and a 15-second HTTP timeout. Remaining jobs are reported as `tenants.pending` and picked up at the next run. For larger portfolios or slow providers, configure a more frequent scheduler on a host that supports it; the same-day claim still prevents duplicate notices. Review pending/failed counts and provider limits during rollout.
+
+Settings delivery history shows **Submitted** after provider acceptance, plus the flat/month; provider message IDs are saved in the notification log. This is not proof of inbox delivery or WhatsApp delivery/read status: provider webhooks are not implemented. A provider timeout or crash after acceptance can still cause a retry duplicate, especially with WhatsApp or SMTP; cross-provider exactly-once delivery is not guaranteed. **Send test alert contacts the owner only**, never residents. No live tenant messages or migrations are run by a build.
 
 ## Deploy the web app
 
@@ -169,7 +235,7 @@ Database tests need PostgreSQL binaries on PATH, or `PG_BIN=/path/to/postgresql/
 
 Verification in the implementation environment:
 
-- **112 unit tests passed**, including authentication, profile CRUD, manual/CSV unit validation, monthly resident rent classification, turnover/late/partial/voided payments, and automatic refresh lifecycle checks.
+- **171 unit tests passed**, including tenant reminder due-date boundaries, exact bill breakdowns, recipient selection, concurrent deduplication, channel retries, owner-test isolation, mocked provider requests, authentication, profile CRUD, apartment/occupancy management, combined bills, utility calculations, and CSV imports. The supplied local unit sheet was separately validated: all 17 rows across 3 apartments parsed successfully; no records were written to Supabase.
 - **TypeScript, production web build, and static mobile export passed.**
 - Web build reports missing optional `web-push` / `nodemailer` adapters here. Registry DNS/network access was blocked; the core stack was installed from the machine's existing package cache.
 - **Browser tests could not run:** the sandbox denied the localhost server, and a direct installed-Chrome launch also failed.
@@ -178,7 +244,7 @@ Verification in the implementation environment:
 
 ## Backup and recovery
 
-Settings → Full backup downloads a single consistent database snapshot of all application tables, including rental/payment history, settings, device subscriptions, notification logs, and audit history. Treat it as sensitive and keep it private. Auth accounts, passwords, provider secrets, and historical role grants are managed separately and are not in the export. Restoring JSON is an administrator task; there is no overwrite/restore button that could accidentally erase current rent data.
+Settings → Full backup downloads a single consistent database snapshot of all application tables, including rental/payment history, utility bills and collections, settings, device subscriptions, notification logs, and audit history. Treat it as sensitive and keep it private. Auth accounts, passwords, provider secrets, and historical role grants are managed separately and are not in the export. Restoring JSON is an administrator task; there is no overwrite/restore button that could accidentally erase current rent data.
 
 Download a backup monthly. If Supabase pauses the project, resume it in the Supabase dashboard, verify Auth and database access, then let the daily job catch up. If data must be restored, apply the schema to a separate project, import rows in foreign-key order with administrator tooling, reconcile Auth IDs, and compare totals before switching environment settings. Keep the original project and backup until reconciliation is complete.
 

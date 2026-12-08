@@ -36,18 +36,9 @@ export function notificationPreview(message: string, limit = 500) {
     ? `${message.slice(0, limit)}… Open Bhara for all details.`
     : message;
 }
-export async function deliver(
-  channel: string,
-  message: string,
-  settings: Settings,
-  db: SupabaseClient,
-  key: string,
-) {
-  if (channel === "email") {
-    if (!settings.notify_email)
-      throw new Error("Set the owner notification email");
+export async function sendEmail(to: string, subject: string, message: string, key: string) {
     if (process.env.RESEND_API_KEY) {
-      await checkedFetch("https://api.resend.com/emails", {
+      const response = await checkedFetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
@@ -56,11 +47,14 @@ export async function deliver(
         },
         body: JSON.stringify({
           from: required("EMAIL_FROM"),
-          to: [settings.notify_email],
-          subject: "Bhara · Your rental update",
+          to: [to],
+          subject,
           text: message,
         }),
       });
+      const result = await response.json();
+      if (typeof result.id !== "string") throw new Error("Provider returned no email receipt");
+      return result.id;
     } else {
       let mailer;
       try {
@@ -76,13 +70,26 @@ export async function deliver(
         connectionTimeout: 10000,
         socketTimeout: 15000,
       });
-      await transporter.sendMail({
+      const result = await transporter.sendMail({
         from: required("EMAIL_FROM"),
-        to: settings.notify_email,
-        subject: "Bhara · Your rental update",
+        to: to,
+        subject,
         text: message,
       });
+      return typeof result.messageId === "string" ? result.messageId : undefined;
     }
+}
+export async function deliver(
+  channel: string,
+  message: string,
+  settings: Settings,
+  db: SupabaseClient,
+  key: string,
+) {
+  if (channel === "email") {
+    if (!settings.notify_email)
+      throw new Error("Set the owner notification email");
+    await sendEmail(settings.notify_email, "Bhara · Your rental update", message, key);
   } else if (channel === "telegram") {
     if (!settings.telegram_chat_id)
       throw new Error("Set the owner Telegram chat ID");

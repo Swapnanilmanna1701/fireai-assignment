@@ -14,6 +14,8 @@ export type Tenant = {
   full_name: string;
   phone: string;
   email: string | null;
+  reminder_email?: boolean;
+  reminder_whatsapp?: boolean;
 };
 export type Tenancy = {
   id: string;
@@ -67,6 +69,23 @@ export type Settings = {
   telegram_enabled: boolean;
   notify_email: string;
   telegram_chat_id: string;
+  electricity_rate?: number | null;
+  tenant_reminders_enabled?: boolean;
+  tenant_reminders_repeat?: boolean;
+};
+export type UtilityKind = "electricity" | "water";
+export type UtilityBill = {
+  id: string;
+  unit_id: string;
+  kind: UtilityKind;
+  month: string;
+  consumed_units: number | null;
+  unit_rate: number | null;
+  amount: number;
+  paid_on: string | null;
+  payment_mode: "cash" | "upi" | "bank" | null;
+  payment_note: string;
+  version: number;
 };
 export type NotificationLog = {
   id: string;
@@ -78,6 +97,10 @@ export type NotificationLog = {
   created_at: string;
   error: string | null;
   attempts: number;
+  recipient_tenant_id?: string | null;
+  recipient_unit_id?: string | null;
+  billing_month?: string | null;
+  provider_message_id?: string | null;
 };
 export type AuditEntry = {
   id: string;
@@ -97,6 +120,8 @@ export type Data = {
   vacancies: Vacancy[];
   rent_records: RentRecord[];
   payments: Payment[];
+  utility_bills: UtilityBill[];
+  utility_bills_error?: string;
   settings: Settings[];
   notification_log: NotificationLog[];
   audit_log: AuditEntry[];
@@ -122,6 +147,7 @@ export const emptyData: Data = {
   vacancies: [],
   rent_records: [],
   payments: [],
+  utility_bills: [],
   settings: [],
   notification_log: [],
   audit_log: [],

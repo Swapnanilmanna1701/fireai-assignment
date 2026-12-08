@@ -3,8 +3,11 @@ const state = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   claims: new Set<string>(),
   deliver: vi.fn(),
+  tenantDeliver: vi.fn(),
+  failTable: "",
 }));
 vi.mock("../src/lib/notifications", () => ({ deliver: state.deliver }));
+vi.mock("../src/lib/tenant-delivery", () => ({ deliverTenantReminder: state.tenantDeliver }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     rpc: async (name: string, args?: Record<string, unknown>) => {
@@ -31,7 +34,7 @@ vi.mock("@supabase/supabase-js", () => ({
       const query = {
         select: () => query,
         order: () => query,
-        range: async () => ({ data: state.tables[table] ?? [], error: null }),
+        range: async () => ({ data: state.tables[table] ?? [], error: state.failTable === table ? { message: "read failed" } : null }),
         update: (values: Record<string, unknown>) => {
           update = values;
           return query;
@@ -52,8 +55,10 @@ vi.mock("@supabase/supabase-js", () => ({
     },
   }),
 }));
-import { runDaily } from "../src/lib/daily-job";
+import { runDaily, serviceClient } from "../src/lib/daily-job";
+import { runTenantReminders } from "../src/lib/tenant-reminder-job";
 import { defaultSettings } from "../src/lib/types";
+import { reminderData } from "./fixtures/tenant-reminder";
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-01-06T04:00:00Z"));
@@ -61,6 +66,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-key");
   state.claims.clear();
   state.deliver.mockReset();
+  state.tenantDeliver.mockReset();
+  state.failTable = "";
   state.tables = {
     apartments: [{ id: "a", name: "Test property" }],
     units: [{ id: "u", apartment_id: "a", flat_number: "T1" }],
@@ -111,4 +118,68 @@ it("retries the failed channel on the next day and leaves successful channels al
     attempts: 2,
     status: "sent",
   });
+});
+
+function enableTenantReminders() {
+  state.tables = reminderData() as unknown as typeof state.tables;
+  state.tables.settings[0].email_enabled = false;
+  state.tables.settings[0].push_enabled = false;
+  state.tenantDeliver.mockResolvedValue("provider-receipt");
+}
+it("never contacts tenants from the owner's test button, even when enabled", async () => {
+  enableTenantReminders();
+  state.tables.settings[0].email_enabled = true;
+  await runDaily(true);
+  expect(state.deliver).toHaveBeenCalledTimes(1);
+  expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+it("records each tenant/channel receipt and prevents concurrent or later same-day duplicates", async () => {
+  enableTenantReminders();
+  await Promise.all([runDaily(), runDaily()]);
+  expect(state.tenantDeliver).toHaveBeenCalledTimes(2);
+  expect(state.tables.notification_log).toHaveLength(2);
+  for (const entry of state.tables.notification_log) expect(entry).toMatchObject({ status: "sent", recipient_tenant_id: "t", recipient_unit_id: "u", billing_month: "2025-12-01", provider_message_id: "provider-receipt" });
+  expect((await runDaily()).tenants).toMatchObject({ sent: 0, skipped: 2 });
+});
+it("isolates tenant channel failures and retries only the failed channel the next day", async () => {
+  enableTenantReminders();
+  state.tenantDeliver.mockImplementation(async (channel: string) => { if (channel === "tenant_whatsapp") throw new Error("secret provider response"); return "email-receipt"; });
+  expect((await runDaily()).tenants).toMatchObject({ sent: 1, failed: 1 });
+  expect(state.tables.notification_log.find((entry) => entry.status === "failed")?.error).not.toContain("secret");
+  vi.setSystemTime(new Date("2026-01-07T04:00:00Z"));
+  state.tenantDeliver.mockResolvedValue("wa-receipt");
+  expect((await runDaily()).tenants).toMatchObject({ sent: 1, failed: 0, skipped: 1 });
+  expect(state.tables.notification_log.at(-1)).toMatchObject({ channel: "tenant_whatsapp", attempts: 2, provider_message_id: "wa-receipt" });
+});
+it("fails closed when utility totals cannot be loaded", async () => {
+  enableTenantReminders(); state.failTable = "utility_bills";
+  await expect(runDaily()).rejects.toThrow("Could not read utility bills");
+  expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+it("leaves work pending without claiming a delivery when the execution budget is exhausted", async () => {
+  enableTenantReminders();
+  const result = await runTenantReminders(serviceClient(), reminderData(), "2026-01-06", Date.now() + 15000);
+  expect(result).toMatchObject({ sent: 0, failed: 0, pending: 2 });
+  expect(state.claims.size).toBe(0);
+  expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+it("skips disabled recipient channels without claiming them", async () => {
+  enableTenantReminders();
+  state.tables.tenants[0].reminder_email = false;
+  state.tables.tenants[0].reminder_whatsapp = false;
+  expect((await runDaily()).tenants).toMatchObject({ sent: 0, skipped: 2 });
+  expect(state.claims.size).toBe(0);
+  expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+it("does not send early, after full payment, or when tenant reminders are disabled", async () => {
+  enableTenantReminders();
+  vi.setSystemTime(new Date("2026-01-05T04:00:00Z"));
+  await runDaily(); expect(state.tenantDeliver).not.toHaveBeenCalled();
+  vi.setSystemTime(new Date("2026-01-06T04:00:00Z"));
+  state.tables.rent_records[0].amount_due = 0;
+  state.tables.utility_bills.forEach((bill) => { bill.paid_on = "2026-01-05"; });
+  await runDaily(); expect(state.tenantDeliver).not.toHaveBeenCalled();
+  state.tables.rent_records[0].amount_due = 10000;
+  state.tables.settings[0].tenant_reminders_enabled = false;
+  await runDaily(); expect(state.tenantDeliver).not.toHaveBeenCalled();
 });

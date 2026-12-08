@@ -4,17 +4,19 @@ import { parseCSV, toCSV, validateImport, unitCSVTemplate } from "../src/lib/csv
 import { unitSchema } from "../src/lib/validation";
 const header =
   "apartment_name,flat_number,resident_name,phone,email,room_type,allotted_rent,start_date\n";
+const detailedHeader = "apartment_name,room_number,unit_type,monthly_rent,start_date,resident_name,phone,email\n";
+const defaults = { rent: "8000", startDate: "2026-01-01" };
 const valid =
   "Test property,T1,Test resident,9000000000,,3BHK,10000,2026-01-01";
 describe("CSV import", () => {
   it("ships the same standard template as the download button", () => {
     expect(readFileSync(new URL("../public/rent_units.csv", import.meta.url), "utf8")).toBe(unitCSVTemplate);
-    expect(unitCSVTemplate).toContain("apartment_name,room_number,unit_type,monthly_rent,start_date");
+    expect(unitCSVTemplate).toBe("Table 1\nApartment Name,Unit Number,Type\n");
   });
   it.each(["1 bhk", "2bhk", "3BHK", "Small unit"])("uses shared manual/CSV validation for %s", (type) => {
     const input = { apartment_name: " Example Apartments ", flat_number: " 001 ", room_type: type, allotted_rent: "8000", start_date: "2026-01-01" };
     const manual = unitSchema.parse(input);
-    const imported = validateImport(unitCSVTemplate + ` Example Apartments , 001 ,${type},8000,2026-01-01,,,`)[0].row!;
+    const imported = validateImport(detailedHeader + ` Example Apartments , 001 ,${type},8000,2026-01-01,,,`)[0].row!;
     expect(imported).toMatchObject(manual);
     expect(manual).toMatchObject({ apartment_name: "Example Apartments", flat_number: "001", allotted_rent: 8000 });
     expect(manual.room_type).toBe(type === "Small unit" ? type : `${type[0]}BHK`);
@@ -24,8 +26,9 @@ describe("CSV import", () => {
     expect(result.row).toMatchObject({ room_type: "2BHK", flat_number: "102", resident_name: "", phone: "", email: "" });
   });
   it("rejects ambiguous aliases, unknown columns, and templates without records", () => {
-    expect(() => validateImport(unitCSVTemplate.trim() + ",flat_number\nExample,101,1BHK,8000,2026-01-01,,,,101")).toThrow("Duplicate column");
-    expect(() => validateImport(unitCSVTemplate.trim() + ",tenant_name\nExample,101,1BHK,8000,2026-01-01,,,,Ignored Name")).toThrow("Unknown column");
+    expect(() => validateImport("")).toThrow("CSV is empty");
+    expect(() => validateImport(detailedHeader.trim() + ",flat_number\nExample,101,1BHK,8000,2026-01-01,,,,101")).toThrow("Duplicate column");
+    expect(() => validateImport(detailedHeader.trim() + ",tenant_name\nExample,101,1BHK,8000,2026-01-01,,,,Ignored Name")).toThrow("Unknown column");
     expect(() => validateImport(unitCSVTemplate)).toThrow("no unit rows");
   });
   it("validates manual units before a write and shows the submitted CSV column names", () => {
@@ -33,8 +36,57 @@ describe("CSV import", () => {
     for (const invalid of [{ apartment_name: " " }, { flat_number: " " }, { room_type: " " }, { allotted_rent: "" }, { allotted_rent: "1.5" }, { start_date: "2999-01-01" }]) {
       expect(unitSchema.safeParse({ ...input, ...invalid }).success).toBe(false);
     }
-    expect(validateImport(unitCSVTemplate + "Example,101,1BHK,,2026-01-01,,,")[0].error).toContain("monthly_rent");
-    expect(validateImport(unitCSVTemplate + "Example,101,,8000,2026-01-01,,,")[0].error).toContain("unit_type");
+    expect(validateImport(detailedHeader + "Example,101,1BHK,,2026-01-01,,,")[0].error).toContain("monthly_rent");
+    expect(validateImport(detailedHeader + "Example,101,,8000,2026-01-01,,,")[0].error).toContain("unit_type");
+  });
+  it("accepts the Table 1 title and carries apartment names down within each group", () => {
+    const rows = validateImport("\uFEFFTable 1\r\nApartment Name,Unit Number,Type\r\nFirst Building,101,2BHK\r\n,102,2 bhk\r\nSecond Building,101,3BHK\r\n,102,1BHK", [], defaults);
+    expect(rows.map((row) => row.line)).toEqual([3, 4, 5, 6]);
+    expect(rows.map((row) => row.row?.apartment_name)).toEqual(["First Building", "First Building", "Second Building", "Second Building"]);
+    expect(rows.map((row) => row.row?.room_type)).toEqual(["2BHK", "2BHK", "3BHK", "1BHK"]);
+    expect(rows.every((row) => row.needsSetup && !row.error && row.row?.resident_name === "")).toBe(true);
+  });
+  it("also accepts the three-column sheet without its optional title", () => {
+    const rows = validateImport("Apartment Name,Unit Number,Type\nFirst Building,001,1BHK\n,002,2BHK", [], defaults);
+    expect(rows[0]).toMatchObject({ line: 2, row: { flat_number: "001", allotted_rent: 8000, start_date: "2026-01-01" } });
+    expect(rows[1].row?.apartment_name).toBe("First Building");
+  });
+  it("keeps physical line numbers after blank lines and quoted multiline apartment names", () => {
+    const source = "Table 1\r\nApartment Name,Unit Number,Type\r\n\r\n\"First\r\nBuilding\",101,2BHK\r\n,102,3BHK";
+    const rows = validateImport(source, [], { ...defaults, rowRents: { 6: "12000" } });
+    expect(rows.map((row) => row.line)).toEqual([4, 6]);
+    expect(rows.map((row) => row.row?.allotted_rent)).toEqual([8000, 12000]);
+  });
+  it("does not invent rents or dates and supports individual rent overrides", () => {
+    const source = unitCSVTemplate + "First Building,101,2BHK\n,102,3BHK";
+    expect(validateImport(source).every((row) => !row.row && row.error?.includes("monthly rent"))).toBe(true);
+    const rows = validateImport(source, [], { ...defaults, rowRents: { 4: "12000" } });
+    expect(rows.map((row) => row.row?.allotted_rent)).toEqual([8000, 12000]);
+    expect(validateImport(source, [], { ...defaults, rowRents: { 4: "" } })[1].error).toContain("monthly rent");
+    expect(validateImport(source, [], { ...defaults, rent: "8.5" })[0].row).toBeUndefined();
+    expect(validateImport(source, [], { ...defaults, startDate: "2999-01-01" })[0].row).toBeUndefined();
+  });
+  it("requires an explicit first apartment and never reuses a previous file's apartment", () => {
+    validateImport(unitCSVTemplate + "First Building,101,2BHK", [], defaults);
+    expect(validateImport(unitCSVTemplate + ",102,2BHK", [], defaults)[0].error).toContain("Apartment Name");
+  });
+  it("prevents an invalid group row from assigning later flats to the wrong building", () => {
+    const rows = validateImport(unitCSVTemplate + "First Building,101,2BHK\nSecond Building,201\n,202,2BHK", [], defaults);
+    expect(rows[0].row).toBeDefined();
+    expect(rows[1].error).toContain("Column count");
+    expect(rows[2].error).toContain("Apartment Name");
+  });
+  it("checks inherited apartment/flat duplicates while allowing the next valid flat", () => {
+    const rows = validateImport(unitCSVTemplate + "First Building,101,2BHK\n,101,2BHK\n,102,2BHK", ["first building/101"], defaults);
+    expect(rows[0].error).toContain("Duplicate");
+    expect(rows[1].error).toContain("Duplicate");
+    expect(rows[2].row?.flat_number).toBe("102");
+  });
+  it("does not apply unit-only defaults or apartment carry-down to detailed CSVs", () => {
+    const rows = validateImport(header + valid + "\n" + valid.replace("Test property", "").replace("T1", "T2"), [], { rent: "1", startDate: "2025-01-01" });
+    expect(rows[0].row).toMatchObject({ allotted_rent: 10000, start_date: "2026-01-01", resident_name: "Test resident" });
+    expect(rows[0].needsSetup).toBe(false);
+    expect(rows[1].error).toContain("apartment_name");
   });
   it("handles BOM, quoted commas, escaped quotes and newlines", () => {
     expect(parseCSV('\uFEFFa,b\r\n"one,two","said ""yes""\nagain"')).toEqual([

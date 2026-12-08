@@ -1,9 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Data, NotificationLog } from "./types";
-import { defaultSettings } from "./types";
+import { defaultSettings, emptyData } from "./types";
 import { alertSubjects, dueSubjects } from "./alerts";
 import { deliver } from "./notifications";
 import { istToday } from "./rules";
+import { runTenantReminders } from "./tenant-reminder-job";
 export function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -14,6 +15,7 @@ export function serviceClient() {
   });
 }
 export async function runDaily(test = false) {
+  const deadline = Date.now() + 50000;
   const db = serviceClient();
   const { error } = await db.rpc("ensure_rents");
   if (error) throw new Error("Monthly rent generation failed");
@@ -56,9 +58,21 @@ export async function runDaily(test = false) {
       raw[table] = values;
     }),
   );
-  const data = raw as Data;
+  const data: Data = { ...emptyData, ...raw };
   const settings = data.settings[0] ?? defaultSettings;
+  if (!test && settings.tenant_reminders_enabled) {
+    const utilities = [];
+    for (let start = 0; ; start += 1000) {
+      const response = await db.from("utility_bills").select("*").order("id").range(start, start + 999);
+      if (response.error) throw new Error("Could not read utility bills for tenant reminders");
+      utilities.push(...response.data);
+      if (response.data.length < 1000) break;
+    }
+    data.utility_bills = utilities;
+  }
   const today = istToday();
+  const tenants = !test && settings.tenant_reminders_enabled
+    ? await runTenantReminders(db, data, today, Math.min(deadline, Date.now() + 30000)) : undefined;
   const subjects = alertSubjects(data, settings, today);
   let sent = 0,
     failed = 0,
@@ -69,6 +83,7 @@ export async function runDaily(test = false) {
     settings.telegram_enabled ? "telegram" : "",
   ].filter(Boolean);
   for (const channel of channels) {
+    if (tenants && Date.now() + 20000 > deadline) { skipped++; continue; }
     const due = test
       ? [
           {
@@ -137,5 +152,5 @@ export async function runDaily(test = false) {
       .eq("id", id);
     if (logError) throw new Error("Delivery result could not be recorded");
   }
-  return { sent, failed, skipped };
+  return { sent, failed, skipped, ...(tenants ? { tenants } : {}) };
 }

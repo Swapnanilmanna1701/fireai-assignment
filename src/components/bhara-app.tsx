@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import {
   Home,
   Building2,
+  Users,
+  Zap,
   ChartNoAxesCombined,
   Settings2,
   Bell,
   Plus,
   Download,
   Upload,
-  Search,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -37,6 +38,11 @@ import { useWorkspaceAuth } from "@/lib/use-workspace-auth";
 import { AuthForm } from "./auth-form";
 import { ProfileDialog } from "./profile-dialog";
 import { MonthlyRent } from "./monthly-rent";
+import { UnitsManager } from "./units-manager";
+import { TenantsManager } from "./tenants-manager";
+import { TenantImport } from "./tenant-import";
+import { TenantReminderSettings } from "./tenant-reminder-settings";
+import { UtilityBills, UtilityPaymentForm } from "./utility-bills";
 import { startAutoRefresh } from "@/lib/auto-refresh";
 import { readPersonalDetails } from "@/lib/profile";
 import { Button } from "./ui/button";
@@ -44,6 +50,7 @@ import { Dialog } from "./ui/dialog";
 import {
   Field,
   Form,
+  ApartmentForm,
   ImportForm,
   MoveInForm,
   PaymentForm,
@@ -60,6 +67,7 @@ import {
   type Payment,
   type RentRecord,
   type Unit,
+  type UtilityBill,
 } from "@/lib/types";
 import {
   daysBetween,
@@ -67,6 +75,8 @@ import {
   history,
   istToday,
   monthlyTotals,
+  monthlyBillRows,
+  flatMonthlyBill,
   monthLabel,
   monthOf,
   monthEnd,
@@ -77,15 +87,19 @@ import {
 import { download, toCSV } from "@/lib/csv";
 type Tab = (typeof copy.navigation)[number];
 type Modal =
-  | { kind: "import" | "unit" | "setup" | "settings" | "install" | "profile" }
+  | { kind: "import" | "tenant-import" | "apartment" | "setup" | "settings" | "install" | "profile" }
+  | { kind: "unit"; apartmentId?: string }
   | { kind: "detail" | "movein" | "moveout" | "rent"; unit: Unit }
   | { kind: "payment"; record: RentRecord; payment?: Payment }
+  | { kind: "utility-payment"; bill: UtilityBill }
   | { kind: "void"; payment: Payment }
   | { kind: "amount"; record: RentRecord }
   | null;
 const icons = {
   Home,
   Units: Building2,
+  Tenants: Users,
+  Utilities: Zap,
   Rent: Wallet,
   History: ChartNoAxesCombined,
   Settings: Settings2,
@@ -180,8 +194,7 @@ export default function BharaApp() {
   const [tab, setTab] = useState<Tab>("Home");
   const [month, setMonth] = useState(monthOf(istToday()));
   const [apartment, setApartment] = useState("");
-  const [status, setStatus] = useState("All");
-  const [search, setSearch] = useState("");
+  const [unitsApartment, setUnitsApartment] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -232,8 +245,7 @@ export default function BharaApp() {
       setLoadedFor(null);
       setTab("Home");
       setApartment("");
-      setSearch("");
-      setStatus("All");
+      setUnitsApartment("");
     }
     return () => { refreshRevision.current++; };
   }, [accessKey, refresh]);
@@ -271,16 +283,10 @@ export default function BharaApp() {
       ),
   );
   const summaries = units.map((u) => unitSummary(u, month, data));
-  const visible = summaries.filter(
-    (s) =>
-      (status === "All" || s.status === status) &&
-      (s.unit.flat_number + " " + (s.tenant?.full_name ?? ""))
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const selectedUnitsApartment = data.apartments.find((item) => item.id === unitsApartment) ?? data.apartments[0];
   const allHistory = history(data, apartment);
   const chartRows =
-    range === "all" ? allHistory : allHistory.slice(-Number(range));
+    data.utility_bills_error ? [] : range === "all" ? allHistory : allHistory.slice(-Number(range));
   const overdue = summaries
     .filter((s) => s.status === "Overdue")
     .sort((a, b) => b.daysLate - a.daysLate);
@@ -301,25 +307,15 @@ export default function BharaApp() {
     setMonth(d.toISOString().slice(0, 10));
   }
   function exportMonth() {
-    const records = data.rent_records.filter(
-      (r) => r.month === month && units.some((u) => u.id === r.unit_id),
-    );
+    if (data.utility_bills_error) return;
+    const rows = monthlyBillRows(data, month, apartment);
     download(
       `bhara-${month.slice(0, 7)}.csv`,
       toCSV([
-        ["Apartment", "Flat", "Month", "Expected", "Collected", "Due"],
-        ...records.map((r) => {
-          const u = data.units.find((u) => u.id === r.unit_id)!;
-          const paid = paidFor(r.id, data.payments);
-          return [
-            data.apartments.find((a) => a.id === u.apartment_id)!.name,
-            u.flat_number,
-            r.month,
-            r.amount_due,
-            paid,
-            r.amount_due - paid,
-          ];
-        }),
+        ["Apartment", "Flat", "Month", "Base rent", "Electricity", "Water", "Total charges", "Collected", "Balance due", "Bill status"],
+        ...rows.map((row) => [row.apartment?.name ?? "", row.unit.flat_number, month,
+          row.baseRent, row.electricity ? row.electricityAmount : null, row.water ? row.waterAmount : null,
+          row.expected, row.paid, row.due, row.complete ? "Final" : "Awaiting utility bills"]),
       ]),
     );
   }
@@ -470,8 +466,6 @@ export default function BharaApp() {
                 className={tab === item ? "nav-item active" : "nav-item"}
                 onClick={() => {
                   setTab(item);
-                  setSearch("");
-                  setStatus("All");
                 }}
                 aria-current={tab === item ? "page" : undefined}
               >
@@ -606,7 +600,7 @@ export default function BharaApp() {
                   ? ui.aLittleClarityEveryDay
                   : tab === "Units"
                     ? ui.aPlaceForEveryHome
-                    : tab === "Rent"
+                    : tab === "Utilities" ? "MONTHLY UTILITIES" : tab === "Tenants" ? "YOUR RESIDENTS" : tab === "Rent"
                       ? "MONTH BY MONTH"
                       : tab === "History"
                         ? ui.theBiggerPicture
@@ -616,9 +610,9 @@ export default function BharaApp() {
                 {tab === "Home"
                   ? copy.homeTitle
                   : tab === "Units"
-                    ? ui.yourUnitsAllTogether
-                    : tab === "Rent"
-                      ? "Monthly rent"
+                    ? "Apartments & flats"
+                    : tab === "Utilities" ? "Utility bills" : tab === "Tenants" ? "Tenants" : tab === "Rent"
+                      ? "Monthly rent & bills"
                       : tab === "History"
                         ? ui.everyMonthTellsAStory
                         : ui.yourWorkspaceYourWay}
@@ -627,9 +621,9 @@ export default function BharaApp() {
                 {tab === "Home"
                   ? copy.homeSubtitle
                   : tab === "Units"
-                    ? ui.residentsPaymentsAndAvailableSpacesInOnePlace
-                    : tab === "Rent"
-                      ? "See who has paid and whose rent is still due."
+                    ? "Manage your buildings, flats, and current occupancy."
+                    : tab === "Utilities" ? "Electricity and water bills for every flat, month by month." : tab === "Tenants" ? "Resident details, connected to your occupied flats." : tab === "Rent"
+                      ? "Base rent, electricity, and water in one monthly total for each flat."
                       : tab === "History"
                         ? ui.followYourCollectionsAndKeepAClearRecord
                         : ui.simplePreferencesForALittleLessToRemember}
@@ -637,19 +631,22 @@ export default function BharaApp() {
             </div>
             {tab === "Home" || tab === "Units" ? (
               <div className="unit-actions">
+                {tab === "Units" && <Button variant="secondary" onClick={() => open({ kind: "apartment" })}>
+                  <Building2 size={18} />Add apartment
+                </Button>}
                 <Button variant="secondary" onClick={() => open({ kind: "import" })}>
                   <Upload size={18} />
                   {ui.importCsv}
                 </Button>
-                <Button onClick={() => open({ kind: "unit" })}>
+                <Button disabled={tab === "Units" && (!selectedUnitsApartment || busy)} onClick={() => open({ kind: "unit", apartmentId: tab === "Units" ? selectedUnitsApartment?.id : undefined })}>
                   <Plus size={18} />
                   {ui.addUnit}
                 </Button>
               </div>
-            ) : tab === "Rent" ? null : tab === "History" ? (
+            ) : tab === "Tenants" || tab === "Utilities" ? null : tab === "History" || tab === "Rent" ? (
               <Button
                 variant="secondary"
-                disabled={!data.rent_records.length}
+                disabled={!!data.utility_bills_error || !monthlyBillRows(data, month, apartment).length}
                 onClick={exportMonth}
               >
                 <Download size={17} />
@@ -665,7 +662,8 @@ export default function BharaApp() {
               </Button>
             )}
           </div>
-          {tab !== "Settings" && (
+          {data.utility_bills_error && (tab === "Home" || tab === "History") && <p className="error" role="alert">{data.utility_bills_error} Combined billing totals are unavailable.</p>}
+          {tab !== "Settings" && tab !== "Units" && tab !== "Tenants" && tab !== "Utilities" && (
             <div className="filterbar">
               <div className="month-picker">
                 <button
@@ -722,6 +720,7 @@ export default function BharaApp() {
               </div>
             </div>
           )}
+          {tab === "Utilities" && <UtilityBills key={accessKey} data={data} loaded={!!accessKey && loadedFor === accessKey} onWorkspaceRefresh={refresh} initialMonth={month} initialApartmentId={apartment} />}
           {tab === "Rent" && <MonthlyRent
             data={data} month={month} apartmentId={apartment}
             loaded={!!accessKey && loadedFor === accessKey}
@@ -731,28 +730,30 @@ export default function BharaApp() {
                   : lastSynced ? `Updated ${lastSynced.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Syncs automatically every 30 seconds while online.`
                     : "Rent records have not loaded yet."}
             onPayment={(record) => open({ kind: "payment", record })}
+            onUtilityPayment={(bill) => open({ kind: "utility-payment", bill })}
+            onUtilities={() => setTab("Utilities")}
           />}
           {tab === "Home" && (
             <>
               <div className="stats-grid">
                 <Stat
                   icon={Wallet}
-                  label={ui.rentCollected}
-                  value={rupees(totals.collected)}
-                  footer={`${totals.rate}% of expected rent`}
+                  label="Total collected"
+                  value={totals.available ? rupees(totals.collected) : "Unavailable"}
+                  footer={`${totals.rate}% of recorded monthly charges`}
                   accent
                   rate={totals.rate}
                 />
                 <Stat
                   icon={IndianRupee}
-                  label={ui.expectedRent}
-                  value={rupees(totals.expected)}
-                  footer={`${summaries.filter((s) => s.records.length).length} units with rent records`}
+                  label={totals.incomplete ? "Recorded charges so far" : "Total monthly bills"}
+                  value={totals.available ? rupees(totals.expected) : "Unavailable"}
+                  footer={totals.incomplete ? `${totals.incomplete} flats awaiting utility bills` : "Base rent + electricity + water"}
                 />
                 <Stat
                   icon={Clock3}
                   label={ui.stillToCollect}
-                  value={rupees(totals.due)}
+                  value={totals.available ? rupees(totals.due) : "Unavailable"}
                   footer={`${overdue.length} ${overdue.length === 1 ? "unit" : "units"} overdue`}
                   warning={overdue.length > 0}
                 />
@@ -960,84 +961,26 @@ export default function BharaApp() {
               </div>
             </>
           )}
-          {tab === "Units" && (
-            <section className="panel">
-              <div className="units-toolbar">
-                <div className="status-filters">
-                  {copy.statuses.map((s) => (
-                    <button
-                      key={s}
-                      className={status === s ? "selected" : ""}
-                      onClick={() => setStatus(s)}
-                    >
-                      {s}{" "}
-                      <span>
-                        {s === "All"
-                          ? summaries.length
-                          : summaries.filter((r) => r.status === s).length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    placeholder={ui.findAFlatOrResident}
-                    aria-label={ui.searchUnits}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-              {!visible.length ? (
-                <div className="empty-state">
-                  <Building2 size={36} />
-                  <h2>
-                    {data.units.length
-                      ? ui.noUnitsMatchYourSearch
-                      : ui.yourHomesBelongHere}
-                  </h2>
-                  <p>
-                    {data.units.length
-                      ? ui.tryAnotherNameOrStatus
-                      : ui.addYourUnitsOrBringThemInFrom}
-                  </p>
-                  {!data.units.length && (
-                    <Button onClick={() => open({ kind: "import" })}>
-                      <Upload size={17} />
-                      {ui.importRentSheet}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                data.apartments
-                  .filter((a) =>
-                    visible.some((s) => s.unit.apartment_id === a.id),
-                  )
-                  .map((a) => (
-                    <div className="apartment-group" key={a.id}>
-                      <h3>
-                        <Building2 size={18} />
-                        {a.name}
-                      </h3>
-                      <div className="unit-grid">
-                        {visible
-                          .filter((s) => s.unit.apartment_id === a.id)
-                          .map((s) => (
-                            <UnitCard
-                              key={s.unit.id}
-                              summary={s}
-                              onClick={() =>
-                                open({ kind: "detail", unit: s.unit })
-                              }
-                            />
-                          ))}
-                      </div>
-                    </div>
-                  ))
-              )}
-            </section>
-          )}
+          {tab === "Units" && <>
+            <div className="units-current-status">
+              <p>Current occupancy · Updated automatically while online</p>
+              {session && <Button variant="ghost" disabled={busy} onClick={refresh} aria-label={ui.refreshRecords}><RefreshCw size={17} className={busy ? "spin" : ""} />Refresh</Button>}
+            </div>
+            <UnitsManager key={accessKey} data={data} apartment={selectedUnitsApartment}
+              loaded={!!accessKey && loadedFor === accessKey} onSelectApartment={setUnitsApartment}
+              onMoveIn={(unit) => open({ kind: "movein", unit })}
+              onMoveOut={(unit) => open({ kind: "moveout", unit })}
+              onDetails={(unit) => open({ kind: "detail", unit })} />
+          </>}
+          {tab === "Tenants" && <>
+            <div className="units-current-status">
+              <p role="status">{syncError ? "Tenant records may be out of date" : busy ? "Syncing tenant records…" : "Current tenants · Updated automatically while online"}</p>
+              {session && <Button variant="ghost" disabled={busy} onClick={refresh} aria-label={ui.refreshRecords}><RefreshCw size={17} className={busy ? "spin" : ""} />Refresh</Button>}
+            </div>
+            <TenantsManager key={accessKey} data={data} loaded={!!accessKey && loadedFor === accessKey}
+              onSaved={refresh}
+              onImport={() => open({ kind: "tenant-import" })} onDetails={(unit) => open({ kind: "detail", unit })} />
+          </>}
           {tab === "History" && (
             <>
               <section className="panel">
@@ -1100,12 +1043,12 @@ export default function BharaApp() {
                                 {monthLabel(h.month)}
                               </button>
                             </td>
-                            <td>{rupees(h.expected)}</td>
+                            <td>{h.available ? rupees(h.expected) : "Unavailable"}{h.incomplete > 0 && <small className="utility-payment-date">{h.incomplete} flats awaiting utility bills</small>}</td>
                             <td className="text-green">
-                              {rupees(h.collected)}
+                              {h.available ? rupees(h.collected) : "Unavailable"}
                             </td>
-                            <td>{rupees(h.due)}</td>
-                            <td>{h.rate}%</td>
+                            <td>{h.available ? rupees(h.due) : "Unavailable"}</td>
+                            <td>{h.available ? `${h.rate}%` : "—"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1123,6 +1066,7 @@ export default function BharaApp() {
           )}
           {tab === "Settings" && (
             <div className="settings-grid">
+              <TenantReminderSettings data={data} onSaved={refresh} />
               {session && (
                 <section className="panel" aria-label="Account">
                   <h2>Account</h2>
@@ -1327,13 +1271,14 @@ export default function BharaApp() {
                       .slice(0, 15)
                       .map((l) => (
                         <div key={l.id}>
-                          <strong>{l.channel}</strong>
+                          <strong>{l.channel.replace("tenant_", "Tenant ")}</strong>
+                          {l.recipient_unit_id && <small>{data.apartments.find((apartment) => apartment.id === data.units.find((unit) => unit.id === l.recipient_unit_id)?.apartment_id)?.name} · Flat {data.units.find((unit) => unit.id === l.recipient_unit_id)?.flat_number} · {l.billing_month?.slice(0, 7)}</small>}
                           <span
                             className={
                               l.status === "failed" ? "text-red" : "text-green"
                             }
                           >
-                            {l.status}
+                            {l.status === "sent" && l.channel.startsWith("tenant_") ? "Submitted" : l.status}
                           </span>
                           <small>
                             {new Date(l.created_at).toLocaleDateString(
@@ -1398,7 +1343,9 @@ export default function BharaApp() {
         open={!!modal && modal.kind !== "profile"}
         onClose={() => setModal(null)}
         title={
-          modal?.kind === "detail"
+          modal?.kind === "utility-payment" ? "Record utility payment" : modal?.kind === "tenant-import" ? "Import tenants" : modal?.kind === "apartment"
+            ? "Add apartment"
+            : modal?.kind === "detail"
             ? `Flat ${modal.unit.flat_number}`
             : modal?.kind === "payment"
               ? modal.payment
@@ -1470,8 +1417,17 @@ export default function BharaApp() {
             <p className="muted">{ui.yourRecordsStayInYourSecureAccountYou}</p>
           </div>
         )}
-        {modal?.kind === "unit" && <UnitForm data={data} onSaved={saved} />}{" "}
+        {modal?.kind === "apartment" && <ApartmentForm data={data} onSaved={async (id) => {
+          setUnitsApartment(id);
+          await saved();
+        }} />}
+        {modal?.kind === "unit" && <UnitForm data={data} apartmentId={modal.apartmentId} onSaved={async (id) => {
+          if (id) setUnitsApartment(id);
+          await saved();
+        }} />}{" "}
         {modal?.kind === "import" && <ImportForm data={data} onSaved={saved} />}{" "}
+        {modal?.kind === "utility-payment" && <UtilityPaymentForm data={data} action={{ action: "pay", bill: modal.bill }} onSaved={saved} />}
+        {modal?.kind === "tenant-import" && <TenantImport data={data} onImported={refresh} onClose={() => setModal(null)} />}
         {modal?.kind === "payment" && (
           <PaymentForm
             record={modal.record}
@@ -1490,7 +1446,7 @@ export default function BharaApp() {
           <UnitDetail
             unit={modal.unit}
             data={data}
-            month={month}
+            month={tab === "Units" ? monthOf(istToday()) : month}
             onAction={open}
           />
         )}
@@ -1509,6 +1465,7 @@ export default function BharaApp() {
               <input
                 name="date"
                 type="date"
+                min={data.tenancies.find((tenancy) => tenancy.unit_id === modal.unit.id && !tenancy.end_date)?.start_date ?? "2000-01-01"}
                 max={istToday()}
                 defaultValue={istToday()}
                 required
@@ -1692,7 +1649,7 @@ function UnitCard({
       <small>{s.unit.unit_type}</small>
       <div className="unit-bottom">
         <span>
-          {s.records.length ? `${rupees(s.balance)} due` : ui.availableToRent}
+          {!s.bill.available ? "Combined bill unavailable" : s.bill.hasCharges ? `${rupees(s.balance)} due${s.bill.complete ? "" : " · utilities pending"}` : ui.availableToRent}
         </span>
         {s.partPaid && <span className="part-paid">{ui.partPaid}</span>}
         {s.vacancy && s.daysVacant > 15 && (
@@ -1714,6 +1671,7 @@ function UnitDetail({
   onAction: (m: Modal) => void;
 }) {
   const s = unitSummary(unit, monthOf(istToday()), data);
+  const monthlyBill = flatMonthlyBill(unit.id, month, data);
   const active = data.tenancies.find(
     (t) => t.unit_id === unit.id && !t.end_date,
   );
@@ -1754,9 +1712,9 @@ function UnitDetail({
             <strong>{tenant.full_name}</strong>
             <p className="muted">
               {ui.since}
-              {active!.start_date} · {tenant.phone}
+              {active!.start_date} · {tenant.phone || "No phone number provided"}
             </p>
-            <div className="button-row">
+            {tenant.phone && <div className="button-row">
               <a
                 className="button button-secondary"
                 href={`tel:${tenant.phone.replace(/[^+\d]/g, "")}`}
@@ -1773,7 +1731,7 @@ function UnitDetail({
                 <MessageCircle size={16} />
                 {ui.whatsapp}
               </a>
-            </div>
+            </div>}
           </>
         ) : s.vacancy ? (
           <p>
@@ -1807,6 +1765,17 @@ function UnitDetail({
           {ui.changeRent}
         </Button>
       </div>
+      <section>
+        <h3>Monthly bill · {monthLabel(month)}</h3>
+        <dl className="rent-amounts monthly-bill-amounts">
+          <div><dt>Base rent</dt><dd>{rupees(monthlyBill.baseRent)}</dd></div>
+          <div><dt>Electricity</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.electricity ? rupees(monthlyBill.electricityAmount) : "Not entered"}</dd></div>
+          <div><dt>Water</dt><dd>{!monthlyBill.available ? "Unavailable" : monthlyBill.water ? rupees(monthlyBill.waterAmount) : "Not entered"}</dd></div>
+          <div><dt>{monthlyBill.complete ? "Final monthly bill" : "Subtotal so far"}</dt><dd>{monthlyBill.available ? rupees(monthlyBill.expected) : "Unavailable"}</dd></div>
+          <div><dt>Paid</dt><dd>{monthlyBill.available ? rupees(monthlyBill.paid) : "Unavailable"}</dd></div>
+          <div><dt>Balance due</dt><dd>{monthlyBill.available ? rupees(monthlyBill.due) : "Unavailable"}</dd></div>
+        </dl>
+      </section>
       <section>
         <h3>{ui.rentRecords}</h3>
         {records.length ? (
@@ -1953,6 +1922,7 @@ function UnitDetail({
           .filter(
             (a) =>
               a.row_id === unit.id ||
+              (a.table_name === "utility_bills" && [a.before_data, a.after_data].some((value) => value && typeof value === "object" && "unit_id" in value && value.unit_id === unit.id)) ||
               records.some((r) => r.id === a.row_id) ||
               payments.some((p) => p.id === a.row_id) ||
               data.tenancies.some(

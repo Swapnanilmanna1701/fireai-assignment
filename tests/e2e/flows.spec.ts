@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "playwright/test";
+import type { UtilityBill } from "../../src/lib/types";
 // Browser fixtures exist only behind intercepted test requests, never in Supabase.
 async function signedIn(page: Page) {
   const today = new Intl.DateTimeFormat("en-CA", {
@@ -54,6 +55,10 @@ async function signedIn(page: Page) {
       },
     ],
     payments: [],
+    utility_bills: [
+      { id: "zero-electric", unit_id: "u1", kind: "electricity", month, consumed_units: 0, unit_rate: 7.25, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
+      { id: "zero-water", unit_id: "u1", kind: "water", month, consumed_units: null, unit_rate: null, amount: 0, paid_on: null, payment_mode: null, payment_note: "", version: 1 },
+    ],
     settings: [],
     notification_log: [],
     audit_log: [],
@@ -84,6 +89,13 @@ async function signedIn(page: Page) {
       const name = url.pathname.split("/").pop()!;
       const args = req.postDataJSON() ?? {};
       calls.push({ name, args });
+      if (name === "save_tenant_reminder_contact") {
+        const tenant = fixture.tenants.find((entry) => (entry as { id: string }).id === args.p_tenant);
+        Object.assign(tenant!, { phone: args.p_phone, email: args.p_email, reminder_email: args.p_email_enabled, reminder_whatsapp: args.p_whatsapp_enabled });
+      }
+      if (name === "save_tenant_reminder_settings") {
+        fixture.settings = [{ ...(fixture.settings[0] as object ?? {}), id: 1, tenant_reminders_enabled: args.p_enabled, tenant_reminders_repeat: args.p_repeat }];
+      }
       if (name === "save_payment")
         fixture.payments.push({
           id: "p1",
@@ -97,35 +109,42 @@ async function signedIn(page: Page) {
           void_reason: null,
         });
       if (name === "move_out") {
-        (fixture.tenancies[0] as { end_date: string }).end_date = String(
-          args.p_end,
-        );
-        fixture.vacancies = [
-          {
-            id: "v1",
-            unit_id: "u1",
+        const tenancy = fixture.tenancies.find((item) => (item as { unit_id: string; end_date: string | null }).unit_id === args.p_unit && !(item as { end_date: string | null }).end_date) as { end_date: string | null };
+        tenancy.end_date = String(args.p_end);
+        fixture.vacancies.push({
+            id: `v${fixture.vacancies.length + 1}`,
+            unit_id: args.p_unit,
             start_date: args.p_end,
             end_date: null,
             rent_at_start: 10000,
-          },
-        ];
+          });
       }
       if (name === "move_in") {
+        const tenantId = `tenant${fixture.tenants.length + 1}`;
+        const tenancyId = `t${fixture.tenancies.length + 1}`;
         fixture.tenancies.push({
-          id: "t2",
-          unit_id: "u1",
-          tenant_id: "tenant2",
+          id: tenancyId,
+          unit_id: args.p_unit,
+          tenant_id: tenantId,
           start_date: args.p_start,
           end_date: null,
         });
         fixture.tenants.push({
-          id: "tenant2",
+          id: tenantId,
           full_name: args.p_name,
           phone: args.p_phone,
         });
-        fixture.vacancies = [];
+        for (const item of fixture.vacancies) {
+          const vacancy = item as { unit_id: string; end_date: string | null };
+          if (vacancy.unit_id === args.p_unit && !vacancy.end_date) vacancy.end_date = args.p_start;
+        }
+        fixture.rent_records.push({ id: `r${fixture.rent_records.length + 1}`, unit_id: args.p_unit, tenancy_id: tenancyId, month: String(args.p_start).slice(0, 7) + "-01", amount_due: args.p_rent, due_date: today });
       }
       body = null;
+      if (name === "create_apartment") {
+        body = `a${fixture.apartments.length + 1}`;
+        fixture.apartments.push({ id: body, name: args.p_name });
+      }
       if (name === "create_unit") body = addUnit(args.p_apartment, args.p_flat, args.p_type, args.p_rent, args.p_start);
       if (name === "import_units") body = args.p_rows.map((row: { apartment_name: string; flat_number: string; room_type: string; allotted_rent: number; start_date: string }, index: number) => ({
         row: index + 1, ok: true, id: addUnit(row.apartment_name, row.flat_number, row.room_type, row.allotted_rent, row.start_date),
@@ -173,6 +192,158 @@ async function signedIn(page: Page) {
   await expect(page.getByRole("button", { name: /T1.*Pending/ })).toBeVisible();
   return { calls, fixture, today };
 }
+test("tenant contacts and reminder settings save without sending test messages", async ({ page }) => {
+  const { calls, fixture } = await signedIn(page);
+  await page.getByRole("button", { name: "Tenants", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Reminder contact" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Phone / WhatsApp number").fill("+919876543210");
+  await dialog.getByLabel("Tenant email").fill("resident@example.test");
+  await dialog.getByLabel("Send rent reminders by email").check();
+  await dialog.getByLabel("Tenant has agreed to receive rent reminders on WhatsApp").check();
+  await dialog.getByRole("button", { name: "Save reminder contact" }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(fixture.tenants[0]).toMatchObject({ email: "resident@example.test", reminder_email: true, reminder_whatsapp: true });
+  await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+  const settings = page.getByRole("region", { name: "Tenant bill reminders" });
+  await settings.getByLabel("Enable automatic tenant reminders").check();
+  await settings.getByRole("button", { name: "Save tenant reminder settings" }).click();
+  await expect.poll(() => calls.some((call) => call.name === "save_tenant_reminder_settings" && call.args.p_enabled === true)).toBe(true);
+  expect(calls.some((call) => call.name === "claim_notification")).toBe(false);
+});
+test("tenants sync with occupancy and support five-column CSV import and export", async ({ page }) => {
+  const { fixture, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Tenants", exact: true }).filter({ visible: true }).click();
+  const tenants = page.getByRole("region", { name: "Tenants", exact: true });
+  await expect(tenants.getByRole("row", { name: /Test resident/ })).toContainText("Test property");
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Mark vacant", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm move-out" }).click();
+  await page.getByRole("button", { name: "Tenants", exact: true }).filter({ visible: true }).click();
+  await expect(tenants.getByText("No tenants to show")).toBeVisible();
+  await tenants.getByRole("button", { name: "Import tenants CSV" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "tenants.csv", mimeType: "text/csv", buffer: Buffer.from('Name,Apartment Name,Flat number,Rent,Flat Type\n"CSV, Resident",Test property,T1,12000,3BHK') });
+  await expect(dialog.getByText("1 ready · 0 need attention")).toBeVisible();
+  let attempts = 0;
+  await page.route("**/rest/v1/rpc/import_tenants", async (route) => {
+    const args = route.request().postDataJSON();
+    expect(args.p_rows[0]).toMatchObject({ resident_name: "CSV, Resident", flat_number: "T1", allotted_rent: 12000, start_date: today });
+    if (++attempts === 1) {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Temporary import failure" }) });
+      return;
+    }
+    fixture.tenants.push({ id: "csv-resident", full_name: "CSV, Resident", phone: "", email: null });
+    fixture.tenancies.push({ id: "csv-tenancy", unit_id: "u1", tenant_id: "csv-resident", start_date: today, end_date: null, rent_amount: 12000, deposit: 0, due_day: 5 });
+    (fixture.units[0] as { allotted_rent: number }).allotted_rent = 12000;
+    (fixture.vacancies[0] as { end_date: string | null }).end_date = today;
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify([{ row: 1, ok: true }]) });
+  });
+  await dialog.getByRole("button", { name: "Import 1 valid tenants" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Temporary import failure");
+  await dialog.getByRole("button", { name: "Import 1 valid tenants" }).click();
+  await expect(dialog.getByRole("status")).toContainText("1 tenants imported");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(tenants.getByRole("row", { name: /CSV, Resident/ })).toContainText("₹12,000");
+  const pendingDownload = page.waitForEvent("download");
+  await tenants.getByRole("button", { name: "Export tenants CSV" }).click();
+  const file = await pendingDownload;
+  expect(file.suggestedFilename()).toBe("tenants.csv");
+  const chunks = [];
+  for await (const chunk of (await file.createReadStream())!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString("utf8");
+  expect(csv).toContain('"Name","Apartment Name","Flat number","Rent","Flat Type"');
+  expect(csv).toContain('"CSV, Resident","Test property","T1","12000","3BHK"');
+  expect(csv).not.toContain("Test resident");
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await expect(page.getByRole("row", { name: /T1/ })).toContainText("CSV, Resident");
+});
+test("monthly electricity and water bills calculate amounts and track collection separately", async ({ page }) => {
+  const { today } = await signedIn(page);
+  const month = today.slice(0, 7);
+  const bills: UtilityBill[] = [];
+  await page.route("**/rest/v1/utility_bills?*", async (route) => {
+    const selected = new URL(route.request().url()).searchParams.get("month")?.replace("eq.", "");
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(bills.filter((bill) => !selected || bill.month === selected)) });
+  });
+  await page.route("**/rest/v1/rpc/save_utility_bill", async (route) => {
+    const args = route.request().postDataJSON();
+    expect(args.p_unit).toBe("u1");
+    expect(args.p_month).toBe(month + "-01");
+    expect(args.p_version).toBe(0);
+    if (args.p_kind === "electricity") expect(args).toMatchObject({ p_units: 123.45, p_rate: 7.25, p_amount: null });
+    else expect(args).toMatchObject({ p_units: null, p_rate: null, p_amount: 250.5 });
+    const bill: UtilityBill = { id: args.p_kind, kind: args.p_kind, unit_id: args.p_unit, month: args.p_month,
+      consumed_units: args.p_units, unit_rate: args.p_rate, amount: args.p_kind === "electricity" ? 895.01 : args.p_amount,
+      paid_on: null, payment_mode: null, payment_note: "", version: 1 };
+    bills.push(bill);
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(bill.id) });
+  });
+  await page.route("**/rest/v1/rpc/set_utility_payment", async (route) => {
+    const args = route.request().postDataJSON();
+    const bill = bills.find((bill) => bill.id === args.p_bill)!;
+    expect(args.p_version).toBe(bill.version);
+    if (args.p_paid_on === null) expect(args.p_note).toBe("Wrong payment entry");
+    Object.assign(bill, { paid_on: args.p_paid_on, payment_mode: args.p_mode, payment_note: args.p_note, version: bill.version + 1 });
+    await route.fulfill({ contentType: "application/json", body: "null" });
+  });
+  await page.getByRole("button", { name: "Utilities", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Utility bills", exact: true });
+  const dialog = page.getByRole("dialog");
+  await expect(section.getByText("No default rate set.", { exact: false })).toBeVisible();
+  await section.getByRole("button", { name: "Add bill", exact: true }).click();
+  await dialog.getByLabel("Consumed electricity units (kWh)", { exact: true }).fill("123.45");
+  await dialog.getByLabel("Rate (₹ per unit / kWh)", { exact: true }).fill("7.25");
+  await expect(dialog.getByRole("status")).toContainText("₹895.01");
+  await dialog.getByRole("button", { name: "Save bill", exact: true }).click();
+  await expect(section.getByRole("table")).toContainText("₹895.01");
+  await section.getByRole("tab", { name: "Water", exact: true }).click();
+  await section.getByRole("button", { name: "Add bill", exact: true }).click();
+  await dialog.getByLabel("Water bill amount (₹)", { exact: true }).fill("250.50");
+  await dialog.getByRole("button", { name: "Save bill", exact: true }).click();
+  await expect(section.getByRole("table")).toContainText("₹250.50");
+  await section.getByRole("button", { name: "Record payment", exact: true }).click();
+  await dialog.getByLabel("Payment mode", { exact: true }).selectOption("upi");
+  await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
+  await expect(section.getByRole("table")).toContainText("Paid");
+  await expect(section.getByRole("table")).toContainText("UPI");
+  await section.getByRole("button", { name: "Reverse payment", exact: true }).click();
+  await dialog.getByLabel("Reason for reversal", { exact: true }).fill("Wrong payment entry");
+  await dialog.getByRole("button", { name: "Reverse payment", exact: true }).click();
+  await expect(section.getByRole("table")).toContainText("Due");
+  await section.getByLabel("Billing month", { exact: true }).fill("2020-01");
+  await expect(section.getByRole("table")).toContainText("Not entered");
+  await section.getByLabel("Billing month", { exact: true }).fill(month);
+  await expect(section.getByRole("table")).toContainText("₹250.50");
+  await section.getByRole("tab", { name: "Electricity", exact: true }).click();
+  await expect(section.getByRole("table")).toContainText("₹895.01");
+  await page.getByRole("button", { name: /^Rent/ }).filter({ visible: true }).click();
+  const rent = page.getByRole("region", { name: "Monthly rent", exact: true });
+  await expect(rent.getByRole("tabpanel")).toContainText("₹11,145.51");
+  await expect(rent.getByRole("tabpanel")).toContainText("Final monthly bill");
+  const pendingExport = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export month", exact: true }).click();
+  const exported = await pendingExport;
+  const chunks = [];
+  for await (const chunk of (await exported.createReadStream())!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString("utf8");
+  expect(csv).toContain('"Base rent","Electricity","Water","Total charges","Collected","Balance due","Bill status"');
+  expect(csv).toContain('"10000","895.01","250.5","11145.51","0","11145.51","Final"');
+  await rent.getByRole("button", { name: "Record rent payment", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save payment", exact: true }).click();
+  await expect(rent.getByRole("tab", { name: "Due 1", exact: true })).toBeVisible();
+  await expect(rent.getByRole("tabpanel")).toContainText("₹1,145.51");
+  await rent.getByRole("button", { name: "Record electricity payment", exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
+  await expect(rent.getByRole("tabpanel")).toContainText("₹250.50");
+  await rent.getByRole("button", { name: "Record water payment", exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
+  await expect(rent.getByRole("tab", { name: "Paid 1", exact: true })).toBeVisible();
+  await rent.getByRole("tab", { name: "Paid 1", exact: true }).click();
+  await expect(rent.getByRole("tabpanel")).toContainText("₹11,145.51");
+  await expect(rent.getByRole("button", { name: /Record .* payment/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
 test("records a payment with prefilled balance and updates the tile", async ({
   page,
 }) => {
@@ -196,14 +367,14 @@ test("monthly rent moves a resident from Due to Paid immediately after recording
   const section = page.getByRole("region", { name: "Monthly rent", exact: true });
   await expect(section.getByRole("tab", { name: "Due 1", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(section.getByRole("tabpanel")).toContainText("Test resident");
-  await section.getByRole("button", { name: "Record payment", exact: true }).click();
+  await section.getByRole("button", { name: "Record rent payment", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save payment", exact: true }).click();
   await expect(section.getByRole("tab", { name: "Due 0", exact: true })).toBeVisible();
-  await expect(section.getByRole("tabpanel")).toContainText("All rent is settled");
+  await expect(section.getByRole("tabpanel")).toContainText("All monthly bills are settled");
   await section.getByRole("tab", { name: "Paid 1", exact: true }).click();
   await expect(section.getByRole("tabpanel")).toContainText("Test resident");
   await expect(section.getByRole("tabpanel")).toContainText("Test property · Room T1");
-  await expect(section.getByRole("button", { name: "Record payment", exact: true })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Record rent payment", exact: true })).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(section.getByRole("tab", { name: "Due 0", exact: true })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -240,7 +411,7 @@ test("monthly rent filters months and apartments and preserves records during a 
   await page.getByLabel("Selected month", { exact: true }).fill(month.slice(0, 7));
   await expect(section.getByRole("tabpanel")).toContainText("₹9,000");
   await page.getByLabel("Filter by apartment", { exact: true }).selectOption("empty");
-  await expect(section.getByRole("tabpanel")).toContainText("No rent records for this month");
+  await expect(section.getByRole("tabpanel")).toContainText("No bills for this month");
   await page.getByLabel("Filter by apartment", { exact: true }).selectOption("");
   await page.route("**/rest/v1/units?*", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test outage" }) }));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -251,6 +422,54 @@ test("monthly rent filters months and apartments and preserves records during a 
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+test("apartment management creates a building, adds its flat and controls vacancy from the table", async ({ page }) => {
+  const { calls } = await signedIn(page);
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await expect(page.getByLabel("Selected month", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add apartment", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Apartment name", { exact: true }).fill(" test property ");
+  await dialog.getByRole("button", { name: "Add apartment", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("already exists");
+  expect(calls.some((call) => call.name === "create_apartment")).toBe(false);
+  await dialog.getByLabel("Apartment name", { exact: true }).fill("New building");
+  await dialog.getByRole("button", { name: "Add apartment", exact: true }).click();
+  await expect(page.getByLabel("Select apartment", { exact: true })).toHaveValue("a2");
+  await expect(page.getByText("No flats in this apartment yet", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add unit", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "Apartment name", exact: true })).toHaveValue("New building");
+  await dialog.getByLabel("Room / flat number", { exact: true }).fill("201");
+  await dialog.getByLabel("Unit type", { exact: true }).fill("2BHK");
+  await dialog.getByLabel("Monthly rent (₹)", { exact: true }).fill("12000");
+  await dialog.getByRole("button", { name: "Add unit", exact: true }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "201", exact: true }) });
+  await expect(row).toContainText("2BHK");
+  await expect(row.getByText("Vacant", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Mark occupied", exact: true }).click();
+  await dialog.getByLabel("Tenant name", { exact: true }).fill("New resident");
+  await dialog.getByLabel("Phone number", { exact: true }).fill("9000000002");
+  await dialog.getByRole("button", { name: "Add tenant", exact: true }).click();
+  await expect(row.getByText("Occupied", { exact: true })).toBeVisible();
+  await expect(row).toContainText("New resident");
+  await page.getByRole("button", { name: "Tenants", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("region", { name: "Tenants", exact: true }).getByRole("row", { name: /New resident/ })).toContainText("201");
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await row.getByRole("button", { name: "Mark vacant", exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirm move-out", exact: true }).click();
+  await expect(row.getByText("Vacant", { exact: true })).toBeVisible();
+  await expect(row).not.toContainText("New resident");
+  expect(calls.find((call) => call.name === "create_unit")?.args.p_apartment).toBe("New building");
+  expect(calls.find((call) => call.name === "move_out")?.args.p_unit).toBe("u2");
+  await page.getByLabel("Select apartment", { exact: true }).selectOption("a1");
+  await expect(page.getByRole("rowheader", { name: "T1", exact: true })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "201", exact: true })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await page.getByLabel("Select apartment", { exact: true }).selectOption("a2");
+  await expect(row.getByText("Vacant", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("manual unit entry validates duplicates and persists apartment, room and BHK type", async ({ page }) => {
   const { calls, today } = await signedIn(page);
   await page.getByRole("button", { name: "Add unit", exact: true }).click();
@@ -294,6 +513,29 @@ test("standard CSV previews unit types, skips invalid rows and imports valid uni
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByRole("button", { name: /201.*Vacant/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /202.*Vacant/ })).toBeVisible();
+});
+test("Table 1 unit sheet fills apartment groups and uses reviewed rent settings", async ({ page }) => {
+  const { calls, today } = await signedIn(page);
+  await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "Sheet 2-Table 1.csv", mimeType: "text/csv", buffer: Buffer.from("Table 1\r\nApartment Name,Unit Number,Type\r\nNew Building,101,2BHK\r\n,102,3BHK\r\nAnother Building,101,1BHK") });
+  await expect(dialog.getByText("New Building · 102 · 3BHK", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Import.*valid rows/ })).toBeDisabled();
+  await dialog.getByLabel("Default monthly rent (₹)", { exact: false }).fill("8000");
+  await dialog.getByLabel("Monthly rent (₹), line 4", { exact: true }).fill("12000");
+  await expect(dialog.getByLabel("Track vacancy from", { exact: false })).toHaveValue(today);
+  await dialog.getByRole("button", { name: "Import 3 valid rows", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("3 units imported");
+  expect(calls.find((call) => call.name === "import_units")?.args.p_rows).toMatchObject([
+    { apartment_name: "New Building", flat_number: "101", room_type: "2BHK", allotted_rent: 8000, start_date: today, resident_name: "" },
+    { apartment_name: "New Building", flat_number: "102", room_type: "3BHK", allotted_rent: 12000 },
+    { apartment_name: "Another Building", flat_number: "101", room_type: "1BHK", allotted_rent: 8000 },
+  ]);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByLabel("Select apartment", { exact: true }).selectOption({ label: "New Building" });
+  await expect(page.getByRole("rowheader", { name: "101", exact: true })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "102", exact: true })).toBeVisible();
 });
 test("move-out starts vacancy and a new resident can move in", async ({
   page,

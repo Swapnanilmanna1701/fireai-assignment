@@ -49,16 +49,14 @@ export function unitSummary(
   const records = data.rent_records.filter(
     (r) => r.unit_id === unit.id && r.month === month,
   );
-  const expected = records.reduce((s, r) => s + r.amount_due, 0);
-  const paid = records.reduce((s, r) => s + paidFor(r.id, data.payments), 0);
+  const bill = flatMonthlyBill(unit.id, month, data);
+  const { expected, paid } = bill;
   const unpaid = records
     .filter((r) => paidFor(r.id, data.payments) < r.amount_due)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
-  const status = recordStatus(
-    unpaid[0] ?? records[0],
-    unpaid[0] ? paidFor(unpaid[0].id, data.payments) : paid,
-    today,
-  );
+  const status = unpaid[0] && today > unpaid[0].due_date ? "Overdue" as const
+    : !bill.hasCharges ? "Vacant" as const
+      : bill.due > 0 || !bill.complete ? "Pending" as const : "Paid" as const;
   const viewDate = month < monthOf(today) ? monthEnd(month) : today;
   const tenancy =
     data.tenancies.find(
@@ -80,9 +78,10 @@ export function unitSummary(
   return {
     unit,
     records,
+    bill,
     expected,
     paid,
-    balance: expected - paid,
+    balance: bill.due,
     status,
     tenant,
     tenancy,
@@ -92,43 +91,55 @@ export function unitSummary(
     partPaid: paid > 0 && paid < expected,
   };
 }
+export function unitOccupancy(unit: Unit, data: Data, today = istToday()) {
+  const tenancy = data.tenancies.find((item) => item.unit_id === unit.id
+    && item.start_date <= today && (!item.end_date || item.end_date > today));
+  const resident = data.tenants.find((item) => item.id === tenancy?.tenant_id);
+  return { occupied: !!tenancy, tenancy, resident };
+}
 export function monthlyTotals(data: Data, month: string, apartmentId = "") {
-  const units = data.units.filter(
-    (u) => !apartmentId || u.apartment_id === apartmentId,
-  );
-  const ids = new Set(units.map((u) => u.id));
-  const records = data.rent_records.filter(
-    (r) => r.month === month && ids.has(r.unit_id),
-  );
-  const expected = records.reduce((s, r) => s + r.amount_due, 0);
-  const collected = records.reduce(
-    (s, r) => s + paidFor(r.id, data.payments),
-    0,
-  );
+  const rows = monthlyBillRows(data, month, apartmentId);
+  const sum = (key: "expected" | "paid" | "due" | "baseRent" | "electricityAmount" | "waterAmount") => rows.reduce((total, row) => total + Math.round(row[key] * 100), 0) / 100;
+  const expected = sum("expected"), collected = sum("paid");
   return {
     month,
     expected,
     collected,
-    due: expected - collected,
+    due: sum("due"),
+    baseRent: sum("baseRent"), electricity: sum("electricityAmount"), water: sum("waterAmount"),
+    incomplete: rows.filter((row) => !row.complete).length,
+    available: !data.utility_bills_error,
     rate: expected ? Math.round((collected / expected) * 100) : 0,
   };
 }
-export function monthlyRentRows(data: Data, month: string, apartmentId = "") {
-  return data.rent_records
-    .filter((record) => record.month === month)
-    .map((record) => {
-      const unit = data.units.find((item) => item.id === record.unit_id);
-      const apartment = data.apartments.find((item) => item.id === unit?.apartment_id);
-      // Use the billed tenancy, including former residents in a turnover month.
-      const tenancy = data.tenancies.find((item) => item.id === record.tenancy_id);
-      const resident = data.tenants.find((item) => item.id === tenancy?.tenant_id);
-      const paid = paidFor(record.id, data.payments);
-      return { record, unit, apartment, resident, paid, due: Math.max(0, record.amount_due - paid), status: recordStatus(record, paid) };
-    })
-    .filter((row) => !apartmentId || row.unit?.apartment_id === apartmentId)
-    .sort((a, b) => (a.resident?.full_name ?? "").localeCompare(b.resident?.full_name ?? "")
-      || (a.apartment?.name ?? "").localeCompare(b.apartment?.name ?? "")
-      || (a.unit?.flat_number ?? "").localeCompare(b.unit?.flat_number ?? "", undefined, { numeric: true }));
+export function flatMonthlyBill(unitId: string, month: string, data: Data) {
+  const records = data.rent_records.filter((record) => record.unit_id === unitId && record.month === month);
+  const utilities = (data.utility_bills ?? []).filter((bill) => bill.unit_id === unitId && bill.month === month);
+  const electricity = utilities.find((bill) => bill.kind === "electricity");
+  const water = utilities.find((bill) => bill.kind === "water");
+  const baseRent = records.reduce((sum, record) => sum + record.amount_due, 0);
+  const rentPaid = records.reduce((sum, record) => sum + paidFor(record.id, data.payments), 0);
+  const electricityPaise = Math.round((electricity?.amount ?? 0) * 100);
+  const waterPaise = Math.round((water?.amount ?? 0) * 100);
+  const expectedPaise = baseRent * 100 + electricityPaise + waterPaise;
+  const paidPaise = rentPaid * 100 + (electricity?.paid_on ? electricityPaise : 0) + (water?.paid_on ? waterPaise : 0);
+  return {
+    records, electricity, water, baseRent, rentPaid,
+    electricityAmount: electricityPaise / 100, waterAmount: waterPaise / 100,
+    expected: expectedPaise / 100, paid: paidPaise / 100, due: Math.max(0, expectedPaise - paidPaise) / 100,
+    complete: !!electricity && !!water && !data.utility_bills_error,
+    available: !data.utility_bills_error,
+    hasCharges: records.length > 0 || utilities.length > 0,
+  };
+}
+export function monthlyBillRows(data: Data, month: string, apartmentId = "") {
+  return data.units.filter((unit) => !apartmentId || unit.apartment_id === apartmentId)
+    .map((unit) => {
+      const bill = flatMonthlyBill(unit.id, month, data);
+      const residents = bill.records.map((record) => ({ record, resident: data.tenants.find((tenant) => tenant.id === data.tenancies.find((tenancy) => tenancy.id === record.tenancy_id)?.tenant_id) }));
+      return { ...bill, unit, apartment: data.apartments.find((item) => item.id === unit.apartment_id), residents };
+    }).filter((row) => row.hasCharges)
+    .sort((a, b) => (a.apartment?.name ?? "").localeCompare(b.apartment?.name ?? "") || a.unit.flat_number.localeCompare(b.unit.flat_number, undefined, { numeric: true }));
 }
 export function history(data: Data, apartmentId = "") {
   const ids = new Set(
@@ -137,9 +148,10 @@ export function history(data: Data, apartmentId = "") {
       .map((u) => u.id),
   );
   return [
-    ...new Set(
-      data.rent_records.filter((r) => ids.has(r.unit_id)).map((r) => r.month),
-    ),
+    ...new Set([
+      ...data.rent_records.filter((r) => ids.has(r.unit_id)).map((r) => r.month),
+      ...(data.utility_bills ?? []).filter((bill) => ids.has(bill.unit_id)).map((bill) => bill.month),
+    ]),
   ]
     .sort()
     .map((m) => monthlyTotals(data, m, apartmentId));
@@ -148,7 +160,8 @@ export const rupees = (n: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(n);
 export const monthLabel = (m: string) =>
   new Date(`${m}T12:00:00Z`).toLocaleDateString("en-IN", {

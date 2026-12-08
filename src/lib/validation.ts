@@ -24,8 +24,9 @@ export const paymentSchema = z.object({
   note: z.string().max(1000).default(""),
 });
 export const unitTypes = ["1BHK", "2BHK", "3BHK", "Small unit"] as const;
+export const apartmentNameSchema = z.string().trim().min(1, "Enter an apartment name.").max(150, "Use at most 150 characters for the apartment name.");
 export const unitSchema = z.object({
-  apartment_name: z.string().trim().min(1).max(150),
+  apartment_name: apartmentNameSchema,
   flat_number: z.string().trim().min(1).max(50),
   room_type: z.string().trim().min(1).max(80).transform((value) =>
     value.replace(/^([123])\s*bhk$/i, (_, rooms: string) => `${rooms}BHK`),
@@ -35,6 +36,9 @@ export const unitSchema = z.object({
     money,
   ),
   start_date: pastDate,
+});
+export const tenantImportSchema = unitSchema.extend({
+  resident_name: z.string().trim().min(1, "Enter the tenant's name").max(150),
 });
 export const importSchema = unitSchema
   .extend({

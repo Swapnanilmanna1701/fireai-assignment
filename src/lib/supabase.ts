@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Data } from "./types";
+import type { Data, UtilityBill } from "./types";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
@@ -49,13 +49,42 @@ export async function loadData(): Promise<Data> {
       result[table] = rows;
     }),
   );
-  return result as Data;
+  // Keep the rental workspace usable if utility setup is missing, but never label its totals final.
+  let utility_bills: UtilityBill[] = [];
+  let utility_bills_error: string | undefined;
+  try { utility_bills = await loadUtilityBills(); }
+  catch (error) { utility_bills_error = error instanceof Error ? error.message : "Could not load utility bills. Refresh to retry."; }
+  return { ...result, utility_bills, utility_bills_error } as Data;
+}
+export async function loadUtilityBills(month?: string): Promise<UtilityBill[]> {
+  if (!supabase) throw new Error("Connect Supabase first");
+  const rows: UtilityBill[] = [];
+  for (let start = 0; ; start += 1000) {
+    let query = supabase.from("utility_bills").select("*");
+    if (month) query = query.eq("month", month);
+    const response = await query.order("id").range(start, start + 999);
+    if (response.error) {
+      if (["42P01", "PGRST205"].includes(response.error.code))
+        throw new Error("Utility bills need database setup. Run 006_utility_bills.sql in your Supabase SQL Editor, then refresh.");
+      throw new Error("Could not load utility bills. Check your connection and refresh. Previously loaded bills may be out of date.");
+    }
+    rows.push(...response.data);
+    if (response.data.length < 1000) return rows;
+  }
 }
 export async function rpc(name: string, args: Record<string, unknown>) {
   if (!navigator.onLine)
     throw new Error("No connection. Reconnect before saving.");
   if (!supabase) throw new Error("Connect Supabase to save your records.");
   const { data, error } = await supabase.rpc(name, args);
+  if (error?.code === "PGRST202" && name === "create_apartment")
+    throw new Error("Apartment setup is incomplete. Run 004_apartments.sql in your Supabase SQL Editor, then try again.");
+  if (error?.code === "PGRST202" && name === "import_tenants")
+    throw new Error("Tenant import setup is incomplete. Run 005_tenant_import.sql in your Supabase SQL Editor, then try again.");
+  if (error?.code === "PGRST202" && ["save_utility_bill", "set_utility_payment", "save_electricity_rate"].includes(name))
+    throw new Error("Utility bills need database setup. Run 006_utility_bills.sql in your Supabase SQL Editor, then try again.");
+  if (error?.code === "PGRST202" && ["save_tenant_reminder_contact", "save_tenant_reminder_settings"].includes(name))
+    throw new Error("Tenant reminders need database setup. Run 007_tenant_reminders.sql in your Supabase SQL Editor, then try again.");
   if (error) throw new Error(error.message);
   return data;
 }

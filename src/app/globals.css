@@ -337,6 +337,69 @@ main {
   flex-wrap: wrap;
   gap: 8px;
 }
+.units-current-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.units-manager-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.tenants-heading {
+  flex-wrap: wrap;
+}
+.tenants-heading > div:first-child {
+  flex: 1 1 260px;
+}
+.units-manager-filters .field {
+  flex: 1 1 180px;
+}
+.units-manager-filters .search {
+  flex: 2 1 240px;
+  min-width: 0;
+}
+.units-manager-filters .search input {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.units-occupancy-note {
+  margin-bottom: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.units-table table {
+  min-width: 720px;
+}
+.units-table th[scope="row"] {
+  background: transparent;
+  font-weight: 600;
+}
+.unit-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.utility-payment-date {
+  display: block;
+  margin-top: 6px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.reminder-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+  font-size: 13px;
+}
 .monthly-rent {
   display: grid;
   gap: 20px;
@@ -433,6 +496,13 @@ main {
 .rent-action {
   display: grid;
   gap: 10px;
+}
+.monthly-bill-amounts {
+  row-gap: 16px;
+}
+.rent-action > div {
+  display: grid;
+  gap: 6px;
 }
 @media (max-width: 1100px) {
   .rent-row {
@@ -2211,7 +2281,8 @@ hr {
     backdrop-filter: blur(15px);
     border-top: 1px solid var(--border);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    overflow-x: auto;
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   }
   .bottom-nav button {

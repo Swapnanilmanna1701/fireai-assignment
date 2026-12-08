@@ -1,7 +1,7 @@
 export const copy = {
   name: "Bhara",
   tagline: "A little clarity. A lot less chasing.",
-  navigation: ["Home", "Units", "Rent", "History", "Settings"] as const,
+  navigation: ["Home", "Units", "Tenants", "Rent", "Utilities", "History", "Settings"] as const,
   homeTitle: "Your rentals, at a glance.",
   homeSubtitle: "A clear picture of your properties, every month.",
   emptyTitle: "A fresh start for your rentals",
@@ -86,7 +86,7 @@ export const ui = {
     "Tap a unit to record a payment or see its details.",
   viewAllUnits: "View all units ",
   units: " units",
-  rentOverTime: "Rent over time",
+  rentOverTime: "Monthly bills over time",
   aLittlePerspectiveOnYourCollections:
     "A little perspective on your collections.",
   expected: "Expected",
@@ -115,9 +115,9 @@ export const ui = {
     "Add your units or bring them in from your rent sheet.",
   collectionHistory: "Collection history",
   rentIsCountedAgainstTheMonthItBelongs:
-    "Rent is counted against the month it belongs to.",
+    "Base rent, electricity, and water are counted against their billing month. Missing utility bills make totals provisional.",
   monthByMonth: "Month by month",
-  paymentHistoryCsv: "Payment history CSV",
+  paymentHistoryCsv: "Rent payment history CSV",
   month: "Month",
   due: "Due",
   collection: "Collection",
@@ -147,7 +147,7 @@ export const ui = {
   enableNotifications: "Enable notifications",
   installHelp: "Install help",
   remindersGoToTheOwnerTenantsDoNot:
-    "Reminders go to your configured channels. Tenant contact details are not used for automatic messages.",
+    "Push alerts go to the owner. Tenant email and WhatsApp reminders are configured separately under Tenant bill reminders.",
   yourRecords: "Your records",
   easyToBringInEasyToTakeWith: "Easy to bring in. Easy to take with you.",
   importUnitRecords: "Import unit records",
@@ -326,7 +326,7 @@ export const ui = {
   recordedMonthsWillAppearAsYouAddYour:
     "Recorded months will appear as you add your records.",
   expectedAndCollectedRentByMonthExactTotals:
-    "Expected and collected rent by month. Exact totals are available in the month list.",
+    "Recorded rent, electricity, and water charges and collections by month. Exact totals are available in the month list.",
   manageYourRentalRecords: "Manage your rental records.",
   closeDialog: "Close dialog",
 } as const;
