@@ -6,7 +6,7 @@ import { rupees, unitOccupancy } from "@/lib/rules";
 import { Button } from "./ui/button";
 import { Field } from "./forms";
 
-export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMoveIn, onMoveOut, onDetails }: {
+export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMoveIn, onMoveOut, onDetails, onDeleteApartment }: {
   data: Data;
   apartment?: Apartment;
   loaded: boolean;
@@ -14,6 +14,7 @@ export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMov
   onMoveIn: (unit: Unit) => void;
   onMoveOut: (unit: Unit) => void;
   onDetails: (unit: Unit) => void;
+  onDeleteApartment: (apartment: Apartment) => void;
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
@@ -44,18 +45,21 @@ export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMov
     {!loaded ? <p role="status">Waiting for unit records. Use Refresh records to retry if needed.</p>
       : !apartment ? <div className="empty-state compact"><h2>Add your first apartment</h2><p>Choose Add apartment above, then add the flats in that building.</p></div>
         : <>
-          <div className="section-heading"><div><h2>{apartment.name}</h2><p>{rows.length} flats · {rows.filter((row) => row.occupied).length} occupied · {rows.filter((row) => !row.occupied).length} vacant</p></div></div>
+          <div className="section-heading"><div><h2>{apartment.name}</h2><p>{rows.length} flats · {rows.filter((row) => row.occupied).length} occupied · {rows.filter((row) => !row.occupied).length} vacant</p></div><Button variant="danger" onClick={() => onDeleteApartment(apartment)}>Delete apartment</Button></div>
           <p className="muted units-occupancy-note">Current occupancy is separate from rent payment status. Marking a flat occupied adds a resident; marking it vacant records their move-out and keeps rent history.</p>
           {!visible.length ? <div className="empty-state compact"><h3>{rows.length ? "No flats match your filters" : "No flats in this apartment yet"}</h3><p>{rows.length ? "Try a different flat number or occupancy filter." : "Choose Add unit above to create the first flat."}</p></div>
             : <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Flats table, scroll horizontally on smaller screens">
               <table>
                 <caption className="sr-only">Flats and current occupancy in {apartment.name}</caption>
-                <thead><tr><th scope="col">Flat number</th><th scope="col">Flat type</th><th scope="col">Occupancy</th><th scope="col">Current resident</th><th scope="col">Monthly rent</th><th scope="col">Manage</th></tr></thead>
+                <thead><tr><th scope="col">Flat number</th><th scope="col">Flat type</th><th scope="col">Occupancy</th><th scope="col">Current resident</th><th scope="col">Recorded headcount</th><th scope="col">Monthly rent</th><th scope="col">Manage</th></tr></thead>
                 <tbody>{visible.map((row) => <tr key={row.unit.id}>
                   <th scope="row">{row.unit.flat_number}</th>
                   <td>{row.unit.unit_type}</td>
                   <td><span className={`badge ${row.occupied ? "paid" : "vacant"}`}>{row.occupied ? "Occupied" : "Vacant"}</span></td>
-                  <td>{row.occupied ? row.resident?.full_name || "Resident unavailable" : "No resident"}</td>
+                  <td>{row.occupied ? <div><strong>{row.resident?.full_name || "Resident unavailable"}</strong>
+                    {row.resident?.phone && <div>{row.resident.phone}</div>}{row.resident?.email && <div>{row.resident.email}</div>}
+                    <div>Joined {row.tenancy?.start_date}</div></div> : "No resident"}</td>
+                  <td>{row.unit.resident_count ?? "—"}</td>
                   <td>{rupees(row.unit.allotted_rent)}</td>
                   <td><div className="unit-table-actions">
                     <Button variant={row.occupied ? "secondary" : "primary"} onClick={() => row.occupied ? onMoveOut(row.unit) : onMoveIn(row.unit)}>{row.occupied ? "Mark vacant" : "Mark occupied"}</Button>

@@ -22,7 +22,7 @@ const data: Data = {
   ],
   rent_records: [{ id: "unpaid", unit_id: "u1", tenancy_id: "old-tenancy", month: "2025-02-01", amount_due: 8000, due_date: "2025-02-05" }],
 };
-const props = { data, apartment: data.apartments[0], loaded: true, onSelectApartment: () => {}, onMoveIn: () => {}, onMoveOut: () => {}, onDetails: () => {} };
+const props = { data, apartment: data.apartments[0], loaded: true, onSelectApartment: () => {}, onMoveIn: () => {}, onMoveOut: () => {}, onDetails: () => {}, onDeleteApartment: () => {} };
 
 describe("apartment and unit management", () => {
   it("validates and trims apartment names", () => {
@@ -43,6 +43,8 @@ describe("apartment and unit management", () => {
     expect(html).toContain("<table>");
     expect(html).toContain("Flat number");
     expect(html).toContain("Flat type");
+    expect(html).toContain("Recorded headcount");
+    expect(html).toContain("Delete apartment");
     expect(html).toContain("2 flats · 1 occupied · 1 vacant");
     expect(html).toContain("1BHK");
     expect(html).toContain("2BHK");
@@ -50,6 +52,13 @@ describe("apartment and unit management", () => {
     expect(html).toContain("Mark occupied");
     expect(html).toContain("Mark vacant");
     expect(html).not.toContain("Previous Resident");
+  });
+  it("shows imported headcounts without changing tenancy-based occupancy", () => {
+    const units = data.units.map((unit, i) => ({ ...unit, resident_count: i === 0 ? 2 : 0 }));
+    const html = renderToStaticMarkup(createElement(UnitsManager, { ...props, data: { ...data, units } }));
+    expect(html).toContain("<td>2</td>");
+    expect(html).toContain("<td>0</td>");
+    expect(html).toContain("2 flats · 1 occupied · 1 vacant");
   });
   it("supports empty apartments and distinguishes loading from an empty table", () => {
     expect(renderToStaticMarkup(createElement(UnitsManager, { ...props, data: { ...data, units: [] } }))).toContain("No flats in this apartment yet");

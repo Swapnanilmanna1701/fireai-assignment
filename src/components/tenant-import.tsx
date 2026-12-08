@@ -31,27 +31,30 @@ export function TenantImport({ data, onImported, onClose }: {
     setReport(null);
     setError("");
     try {
-      if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file.");
+      if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file. In Numbers, use File → Export To → CSV first.");
       if (file.size > 2_000_000) throw new Error("Use a CSV smaller than 2 MB");
       setSource(await file.text());
     } catch (error) { setError((error as Error).message); }
     finally { inFlight.current = false; setBusy(false); }
   }
   return <div className="form">
-    <p>Use exactly: Name, Apartment Name, Flat number, Rent, Flat Type. Rent is monthly, in whole rupees. Enter an apartment on every row.</p>
-    <p className="muted">Imports mark vacant flats occupied and create missing apartments and flats. Occupied flats are never replaced. Phone and email stay blank.</p>
+    <p>Export Tenets.numbers as CSV with: Name, Apartment Name, Flat number, Phone number (+91), Date of Join, Email(Optional). The Tenets title row is optional. Enter an apartment on every row.</p>
+    <p>Import units first. Flats are matched by apartment and flat number, and use the rent and type already saved in Units. New tenants mark their flats occupied automatically.</p>
+    <p className="muted">Re-importing the same tenant updates contact details. Blank phone/email cells keep existing contacts; use Reminder contact to clear them. A different resident needs a move-out first. Existing join dates and rent history are preserved.</p>
+    <p className="muted">Use YYYY-MM-DD or DD/MM/YYYY dates. A 10-digit phone number receives +91. Older Name, Apartment Name, Flat number, Rent, Flat Type files still use their original import rules.</p>
     <Button variant="secondary" onClick={() => download("tenants-template.csv", tenantCSVTemplate)}>Download tenants template</Button>
     <label className="upload"><strong>Choose tenants CSV</strong><span>CSV up to 2 MB · Maximum 500 rows</span>
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => void read(event.target.files?.[0])} />
     </label>
-    {!report && <Field label="Move-in date for these tenants" hint="Applies to every row. Rent is generated from this month, including earlier months if you select a past date. Import separate files for different move-in dates.">
+    {!report && <Field label="Move-in date for blank Date of Join cells" hint="Used for new tenants whose CSV date is blank, or every row in the older five-column format. Existing tenants keep their original join date. Choose a date on or after the flat's vacancy start; rent is generated from that month.">
       <input type="date" min="2000-01-01" max={istToday()} required disabled={busy} value={startDate} onChange={(event) => setStartDate(event.target.value)} />
     </Field>}
     {!report && preview.rows.length > 0 && <>
       <p>{valid.length} ready · {preview.rows.length - valid.length} need attention</p>
       <div className="import-preview">{preview.rows.map((item) => <div key={item.line} className={item.error ? "import-error" : ""}>
         <span>Line {item.line}</span>
-        {item.row && <><strong>{item.row.resident_name} · {item.row.apartment_name} · {item.row.flat_number} · {item.row.room_type}</strong><span>{rupees(item.row.allotted_rent)}</span></>}
+        {item.row && <><strong>{item.row.resident_name} · {item.row.apartment_name} · {item.row.flat_number} · {item.row.room_type}</strong><span>{item.action} · {rupees(item.row.allotted_rent)} · Joined {item.row.start_date}</span>
+          {"phone" in item.row && "email" in item.row && <span>Phone: {String(item.row.phone) || "Blank"} · Email: {String(item.row.email) || "Blank"}</span>}</>}
         {item.error && <p className="error">{item.error}</p>}
       </div>)}</div>
     </>}
@@ -66,7 +69,7 @@ export function TenantImport({ data, onImported, onClose }: {
       setBusy(true);
       setError("");
       try {
-        const result: { row: number; ok: boolean; error?: string }[] = await rpc("import_tenants", { p_rows: valid.map((item) => item.row) });
+        const result: { row: number; ok: boolean; error?: string }[] = await rpc(valid.some((item) => item.sync) ? "sync_tenants" : "import_tenants", { p_rows: valid.map((item) => item.row) });
         setReport(result.map((item) => ({ ...item, line: valid[item.row - 1].line })));
         await onImported();
       } catch (error) { setError((error as Error).message); }

@@ -426,7 +426,7 @@ export function ImportForm({
     setSource(null);
     setRowRents({});
     try {
-      if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file. Export Excel or Google Sheets as CSV first.");
+      if (!file.name.toLowerCase().endsWith(".csv")) throw new Error("Choose a .csv file. In Numbers, use File → Export To → CSV first.");
       if (file.size > 2_000_000) throw new Error("Use a CSV smaller than 2 MB");
       setSource(await file.text());
     } catch (e) {
@@ -440,15 +440,15 @@ export function ImportForm({
     <div className="form">
       <div className="import-help">
         <FileSpreadsheet size={28} />
-        <p>Upload a sheet with Apartment Name, Unit Number, and Type. Blank apartment cells continue the apartment from the row above.</p>
+        <p>Upload the CSV exported from Units.numbers with Apartment Name, Unit Number, Type, No. Of Residants, and Base Rent.</p>
       </div>
       <details className="csv-format">
         <summary>CSV format and examples</summary>
-        <p>Use these exact columns: Apartment Name, Unit Number, Type. The Table 1 title row is accepted but optional.</p>
-        <pre>{unitCSVTemplate}{"Example Apartments,101,2BHK\n,102,2BHK\n,301,3BHK\nAnother Apartment,101,1BHK\n,102,2BHK"}</pre>
+        <p>In Numbers, use File → Export To → CSV. The Units or Table 1 title row is accepted but optional. No. Of Residants matches the spelling in your sheet.</p>
+        <pre>{unitCSVTemplate}{"Example Apartments,101,2BHK,2,13000\n,102,2BHK,2,13000\n,301,3BHK,3,17000\nAnother Apartment,101,1BHK,1,9000"}</pre>
         <p>Name each apartment on its first row, then leave its following apartment cells blank. Use types such as 1BHK, 2BHK, or 3BHK.</p>
-        <p>Enter rent and the vacancy tracking date in the preview below. These unit-only rows create vacant flats; use Mark occupied in Units to add their residents.</p>
-        <p>Previous detailed CSV files with rent, dates, and resident columns are still supported and use their own values.</p>
+        <p>Base Rent comes from the sheet in whole rupees. No. Of Residants is saved as the recorded headcount and does not create tenants. Confirm the vacancy tracking date below, then use Mark occupied in Units to add residents.</p>
+        <p>Previous three-column sheets still accept rents in the preview. Detailed CSV files with rent, dates, and resident columns use their own values.</p>
       </details>
       <Button
         variant="secondary"
@@ -473,9 +473,9 @@ export function ImportForm({
         />
       </label>
       {!report && rows.some((row) => row.needsSetup) && <fieldset disabled={busy}>
-        <Field label="Default monthly rent (₹)" hint="Apply a common rent to the sheet, or enter different rents for individual flats below. No amount is assumed.">
+        {rows.some((row) => row.needsSetup && row.input && !("resident_count" in row.input)) && <Field label="Default monthly rent (₹)" hint="Apply a common rent to the sheet, or enter different rents for individual flats below. No amount is assumed.">
           <input type="number" min="0" max="10000000" step="1" value={defaultRent} onChange={(event) => setDefaultRent(event.target.value)} />
-        </Field>
+        </Field>}
         <Field label="Track vacancy from" hint="Applies to every flat in this sheet. For existing residents, choose a date on or before their move-in dates, then use Mark occupied after importing.">
           <input type="date" min="2000-01-01" max={istToday()} required value={startDate} onChange={(event) => setStartDate(event.target.value)} />
         </Field>
@@ -504,10 +504,11 @@ export function ImportForm({
                       ? `${r.input.apartment_name || "Missing apartment"} · ${r.input.flat_number} · ${r.input.room_type}`
                       : r.error}
                 </strong>
-                {r.needsSetup && r.input ? <Field label={`Monthly rent (₹), line ${r.line}`}>
+                {r.input && "resident_count" in r.input && <span>Recorded residents: {r.input.resident_count || "Missing"} · Base rent: {r.row ? rupees(r.row.allotted_rent) : r.input.allotted_rent || "Missing"}</span>}
+                {r.needsSetup && r.input && !("resident_count" in r.input) ? <Field label={`Monthly rent (₹), line ${r.line}`}>
                   <input type="number" min="0" max="10000000" step="1" disabled={busy} value={rowRents[r.line] ?? defaultRent}
                     onChange={(event) => setRowRents((previous) => ({ ...previous, [r.line]: event.target.value }))} />
-                </Field> : r.row && <span>{rupees(r.row.allotted_rent)}</span>}
+                </Field> : r.row && r.row.resident_count === undefined && <span>{rupees(r.row.allotted_rent)}</span>}
                 {r.input && r.error && <p className="error">{r.error}</p>}
               </div>
             ))}

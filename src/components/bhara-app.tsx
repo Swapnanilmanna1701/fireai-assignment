@@ -39,6 +39,8 @@ import { AuthForm } from "./auth-form";
 import { ProfileDialog } from "./profile-dialog";
 import { MonthlyRent } from "./monthly-rent";
 import { UnitsManager } from "./units-manager";
+import { DeleteApartmentForm } from "./delete-apartment-form";
+import { MoveInDateForm } from "./move-in-date-form";
 import { TenantsManager } from "./tenants-manager";
 import { TenantImport } from "./tenant-import";
 import { TenantReminderSettings } from "./tenant-reminder-settings";
@@ -64,6 +66,8 @@ import {
   defaultSettings,
   emptyData,
   type Data,
+  type Apartment,
+  type Tenancy,
   type Payment,
   type RentRecord,
   type Unit,
@@ -89,6 +93,8 @@ type Tab = (typeof copy.navigation)[number];
 type Modal =
   | { kind: "import" | "tenant-import" | "apartment" | "setup" | "settings" | "install" | "profile" }
   | { kind: "unit"; apartmentId?: string }
+  | { kind: "delete-apartment"; apartment: Apartment }
+  | { kind: "movein-date"; tenancy: Tenancy }
   | { kind: "detail" | "movein" | "moveout" | "rent"; unit: Unit }
   | { kind: "payment"; record: RentRecord; payment?: Payment }
   | { kind: "utility-payment"; bill: UtilityBill }
@@ -478,21 +484,6 @@ export default function BharaApp() {
             );
           })}
         </nav>
-        <div className="sidebar-tip">
-          <div className="tip-icon">
-            <Leaf size={20} />
-          </div>
-          <strong>{ui.aLittlePeaceOfMind}</strong>
-          <p>
-            {ui.rentRemindersHandled}
-            <br />
-            {ui.moreTimeForYourEveryday}
-          </p>
-          <button onClick={() => setTab("Settings")}>
-            {ui.manageReminders}
-            <ChevronRight size={16} />
-          </button>
-        </div>
         <div className="sidebar-footer">
           <div className="avatar">
             {session?.user.email?.slice(0, 1).toUpperCase() ?? "O"}
@@ -970,6 +961,7 @@ export default function BharaApp() {
               loaded={!!accessKey && loadedFor === accessKey} onSelectApartment={setUnitsApartment}
               onMoveIn={(unit) => open({ kind: "movein", unit })}
               onMoveOut={(unit) => open({ kind: "moveout", unit })}
+              onDeleteApartment={(apartment) => open({ kind: "delete-apartment", apartment })}
               onDetails={(unit) => open({ kind: "detail", unit })} />
           </>}
           {tab === "Tenants" && <>
@@ -1343,7 +1335,7 @@ export default function BharaApp() {
         open={!!modal && modal.kind !== "profile"}
         onClose={() => setModal(null)}
         title={
-          modal?.kind === "utility-payment" ? "Record utility payment" : modal?.kind === "tenant-import" ? "Import tenants" : modal?.kind === "apartment"
+          modal?.kind === "movein-date" ? "Edit move-in date" : modal?.kind === "delete-apartment" ? "Delete apartment" : modal?.kind === "utility-payment" ? "Record utility payment" : modal?.kind === "tenant-import" ? "Import tenants" : modal?.kind === "apartment"
             ? "Add apartment"
             : modal?.kind === "detail"
             ? `Flat ${modal.unit.flat_number}`
@@ -1417,6 +1409,13 @@ export default function BharaApp() {
             <p className="muted">{ui.yourRecordsStayInYourSecureAccountYou}</p>
           </div>
         )}
+        {modal?.kind === "movein-date" && <MoveInDateForm key={modal.tenancy.id} tenancy={modal.tenancy} data={data} onSaved={saved} />}
+        {modal?.kind === "delete-apartment" && <DeleteApartmentForm key={modal.apartment.id} apartment={modal.apartment} data={data}
+          onCancel={() => setModal(null)} onDeleted={async () => {
+            if (apartment === modal.apartment.id) setApartment("");
+            setUnitsApartment("");
+            await saved();
+          }} />}
         {modal?.kind === "apartment" && <ApartmentForm data={data} onSaved={async (id) => {
           setUnitsApartment(id);
           await saved();
@@ -1750,6 +1749,7 @@ function UnitDetail({
         ) : null}
       </section>
       <div className="button-row">
+        {active && <Button variant="secondary" onClick={() => onAction({ kind: "movein-date", tenancy: active })}>Edit move-in date</Button>}
         <Button
           variant="secondary"
           onClick={() =>
@@ -1893,6 +1893,7 @@ function UnitDetail({
                 {ui.deposit}
                 {rupees(t.deposit)}
               </small>
+              {t.end_date && <Button variant="ghost" onClick={() => onAction({ kind: "movein-date", tenancy: t })}>Edit move-in date</Button>}
             </p>
           ))}
         {data.vacancies

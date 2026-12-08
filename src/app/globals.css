@@ -167,41 +167,12 @@ svg {
   background: #e1eade;
   padding: 2px 6px;
 }
-.sidebar-tip {
-  margin-top: auto;
-  background: #f6f8f1;
-  border: 1px solid #e7ecde;
-  border-radius: 10px;
-  padding: 17px 16px;
-}
-.tip-icon {
-  color: #5b7140;
-  margin-bottom: 10px;
-}
-.sidebar-tip strong {
-  font-size: 13px;
-}
-.sidebar-tip p {
-  color: #646b5c;
-  font-size: 12px;
-  line-height: 1.8;
-  margin: 8px 0 12px;
-}
-.sidebar-tip button {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  gap: 5px;
-  min-height: 44px;
-  color: #5a7042;
-  padding: 0;
-}
 .sidebar-footer {
   display: flex;
   align-items: center;
   gap: 9px;
   border-top: 1px solid var(--border);
-  margin-top: 24px;
+  margin-top: auto;
   padding-top: 21px;
 }
 .avatar {
@@ -1983,12 +1954,6 @@ hr {
   .sidebar .brand > img {
     height: 33px;
     width: 33px;
-  }
-  .sidebar-tip {
-    padding: 13px 10px;
-  }
-  .sidebar-tip p {
-    font-size: 11px;
   }
   .sidebar-footer {
     gap: 6px;

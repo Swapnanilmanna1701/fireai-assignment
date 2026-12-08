@@ -1,13 +1,14 @@
 "use client";
 import { useState } from "react";
 import { Download, Search, Upload } from "lucide-react";
-import type { Data, Tenant, Unit } from "@/lib/types";
+import type { Data, Tenant, Tenancy, Unit } from "@/lib/types";
 import { rupees, unitOccupancy } from "@/lib/rules";
 import { download, tenantCSVHeaders, toCSV } from "@/lib/csv";
 import { Button } from "./ui/button";
 import { Field } from "./forms";
 import { Dialog } from "./ui/dialog";
 import { TenantReminderContactForm } from "./tenant-reminder-settings";
+import { MoveInDateForm } from "./move-in-date-form";
 
 export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
   data: Data;
@@ -19,6 +20,7 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
   const [apartmentId, setApartmentId] = useState("");
   const [search, setSearch] = useState("");
   const [contact, setContact] = useState<Tenant | null>(null);
+  const [editingDate, setEditingDate] = useState<Tenancy | null>(null);
   const rows = data.units.filter((unit) => unit.active && (!apartmentId || unit.apartment_id === apartmentId))
     .map((unit) => ({ unit, apartment: data.apartments.find((item) => item.id === unit.apartment_id), ...unitOccupancy(unit, data) }))
     .filter((row) => row.occupied && `${row.resident?.full_name ?? ""} ${row.apartment?.name ?? ""} ${row.unit.flat_number} ${row.unit.unit_type}`.toLowerCase().includes(search.trim().toLowerCase()))
@@ -30,7 +32,7 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
         <Button variant="secondary" disabled={!loaded} onClick={onImport}><Upload size={17} />Import tenants CSV</Button>
         <Button variant="secondary" disabled={!loaded || !rows.length || rows.some((row) => !row.resident || !row.apartment)} onClick={() => download("tenants.csv", toCSV([
           tenantCSVHeaders,
-          ...rows.map((row) => [row.resident!.full_name, row.apartment!.name, row.unit.flat_number, row.unit.allotted_rent, row.unit.unit_type]),
+          ...rows.map((row) => [row.resident!.full_name, row.apartment!.name, row.unit.flat_number, row.resident!.phone, row.tenancy!.start_date, row.resident!.email ?? ""]),
         ]))}><Download size={17} />Export tenants CSV</Button>
       </div>
     </div>
@@ -48,12 +50,14 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
           <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Tenants table, scroll horizontally on smaller screens">
             <table>
               <caption className="sr-only">Current tenants and their flats</caption>
-              <thead><tr>{tenantCSVHeaders.map((name) => <th scope="col" key={name}>{name}</th>)}<th scope="col">Details</th></tr></thead>
+              <thead><tr>{tenantCSVHeaders.map((name) => <th scope="col" key={name}>{name}</th>)}<th scope="col">Rent</th><th scope="col">Flat Type</th><th scope="col">Details</th></tr></thead>
               <tbody>{rows.map((row) => <tr key={row.unit.id}>
                 <th scope="row">{row.resident?.full_name ?? "Resident unavailable"}</th>
                 <td>{row.apartment?.name ?? "Apartment unavailable"}</td><td>{row.unit.flat_number}</td>
+                <td>{row.resident?.phone || "—"}</td><td>{row.tenancy?.start_date}</td><td>{row.resident?.email || "—"}</td>
                 <td>{rupees(row.unit.allotted_rent)}</td><td>{row.unit.unit_type}</td>
                 <td><Button variant="ghost" onClick={() => onDetails(row.unit)}>View flat {row.unit.flat_number}</Button>
+                  {row.tenancy && <Button variant="ghost" onClick={() => setEditingDate(row.tenancy!)}>Edit move-in date</Button>}
                   {row.resident && <Button variant="ghost" onClick={() => setContact(row.resident!)}>Reminder contact</Button>}</td>
               </tr>)}</tbody>
             </table>
@@ -61,6 +65,9 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
         </>}
     <Dialog open={!!contact} onClose={() => setContact(null)} title="Tenant reminder contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}
+    </Dialog>
+    <Dialog open={!!editingDate} onClose={() => setEditingDate(null)} title="Edit move-in date">
+      {editingDate && <MoveInDateForm key={editingDate.id} tenancy={editingDate} data={data} onSaved={async () => { setEditingDate(null); await onSaved(); }} />}
     </Dialog>
   </section>;
 }

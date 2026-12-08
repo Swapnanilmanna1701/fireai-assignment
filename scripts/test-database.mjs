@@ -2,6 +2,7 @@ import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 const root = await mkdtemp(join(tmpdir(), "bhara-db-test-"));
 const cluster = join(root, "cluster");
 const bin = process.env.PG_BIN ?? "";
@@ -84,10 +85,24 @@ try {
       )) + "\n" + (await readFile(
         new URL("../supabase/tests/tenant-reminders.sql", import.meta.url),
         "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/unit-sheet.sql", import.meta.url),
+        "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/delete-apartment.sql", import.meta.url),
+        "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/tenant-sheet-sync.sql", import.meta.url),
+        "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/move-in-date.sql", import.meta.url),
+        "utf8",
       )),
   );
+  run("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-f",
+    fileURLToPath(new URL("../supabase/tests/clear-rental-data.sql", import.meta.url))]);
   console.log(
-    "Database acceptance checks passed: RLS, constraints, payments, imports, vacancies, snapshots, audit, and alert claims.",
+    "Database acceptance checks passed: RLS, constraints, payments, imports, vacancies, snapshots, audit, alert claims, and rental-data reset.",
   );
 } catch (e) {
   console.error(e.message);

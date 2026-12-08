@@ -4,6 +4,7 @@ export type Unit = {
   apartment_id: string;
   flat_number: string;
   unit_type: string;
+  resident_count?: number | null;
   allotted_rent: number;
   next_rent: number | null;
   next_rent_month: string | null;

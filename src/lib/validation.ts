@@ -40,8 +40,19 @@ export const unitSchema = z.object({
 export const tenantImportSchema = unitSchema.extend({
   resident_name: z.string().trim().min(1, "Enter the tenant's name").max(150),
 });
+export const tenantSheetSchema = tenantImportSchema.extend({
+  phone: z.string().trim().max(30).transform((value) => {
+    const phone = value.replace(/^'(?=\+)/, "").replace(/[ ()-]/g, "");
+    return /^\d{10}$/.test(phone) ? `+91${phone}` : /^91\d{10}$/.test(phone) ? `+${phone}` : phone;
+  }).refine((value) => !value || /^\+[1-9]\d{7,14}$/.test(value), "Enter 10 digits or a phone number with country code"),
+  email: z.string().trim().max(254).pipe(z.union([z.email(), z.literal("")])),
+});
 export const importSchema = unitSchema
   .extend({
+    resident_count: z.preprocess(
+      (v) => typeof v === "string" && !v.trim() ? NaN : v,
+      z.coerce.number().int("Use a whole resident count").min(0).max(2147483647),
+    ).optional(),
     resident_name: z.string().trim().max(150).default(""),
     phone: z.string().trim().max(30).default(""),
     email: z.union([z.email(), z.literal("")]).default(""),
