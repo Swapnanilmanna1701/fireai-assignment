@@ -544,6 +544,25 @@ test("manual rent email shows submission/errors and disappears after a fresh pai
   await expect(button).toHaveCount(0);
 });
 
+test("owner previews a tenant payment link without sending email or changing payments", async ({ page }) => {
+  const { fixture, calls, today } = await signedIn(page);
+  await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Monthly rent", exact: true });
+  const before = structuredClone(fixture.payments);
+  let emails = 0;
+  await page.route("**/api/alerts/tenant", async (route) => { emails++; await route.abort(); });
+  await page.route("**/api/payments/demo", async (route) => {
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    expect(route.request().postDataJSON()).toEqual({ action: "create", unitId: "u1", month: today.slice(0, 7) + "-01" });
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ url: "https://bhara.example.test/pay#test-bill-link" }) });
+  });
+  await section.getByRole("button", { name: "Preview test payment" }).click();
+  await expect(section.getByRole("link", { name: "Open test checkout" })).toHaveAttribute("href", "https://bhara.example.test/pay#test-bill-link");
+  await expect(section.getByRole("status").filter({ hasText: "Test link ready" })).toContainText("No email was sent and no payment was recorded");
+  expect(emails).toBe(0); expect(fixture.payments).toEqual(before);
+  expect(calls.some((call) => call.name === "save_payment")).toBe(false);
+});
+
 test("monthly rent moves a resident from Due to Paid immediately after recording payment", async ({ page }) => {
   await signedIn(page);
   await page.getByRole("button", { name: "Rent", exact: true }).filter({ visible: true }).click();

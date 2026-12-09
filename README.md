@@ -121,6 +121,24 @@ Workspace records refresh after successful saves and automatically every **30 se
 
 Missing utility bills, failed utility loads, and turnover months with multiple billed tenants are marked for review and excluded from danger-zone checks; no utility amount is guessed or assigned to a new tenant. Explicit zero utility bills count as complete. Balances use current saved payments, so this is a settlement view of past bills, not an on-time payment score or a historical snapshot as of a selected date. Future bills are excluded. The analysis is read-only and does not send notices or change tenant records.
 
+## Developer payment checkout (no gateway account required)
+
+Open **Settings → Developer payments → Open sample checkout**, or visit `/pay`, to try a fictional bill without logging in or configuring credentials. The page displays a QR that opens the same checkout in a phone browser, plus simulated success and failure buttons. All simulations use one fixed recipient: **Bhara Demo Owner** (`bhara_demo_owner`). This is an internal mock gateway, not a Razorpay/Cashfree account or sandbox connection.
+
+To include tenant-specific test links in manually sent, automatic, and scheduled **tenant emails**, set these server environment variables in `.env.local` or Vercel and restart/redeploy:
+
+```dotenv
+DEMO_PAYMENTS_ENABLED=true
+DEMO_PAYMENT_SECRET=<a-random-secret-of-at-least-32-characters>
+DEMO_PAYMENT_BASE_URL=https://bhara-phi.vercel.app
+```
+
+Generate a secret with `openssl rand -hex 32`; keep it server-side. Use `https://bhara.swapnanil.in` instead after that domain is connected, or `http://localhost:3000` for local development. A localhost QR only works on the same computer; use a reachable HTTPS deployment for testing with a phone. Existing Supabase server credentials are needed for tenant bills, but the sample checkout does not use the database. No new database migration is needed.
+
+On **Rent**, choose **Preview test payment → Open test checkout** to check a tenant's bill without sending an email. The owner must be signed in to create this link. Tenants only need the link: no Bhara registration. Emails label it **DEVELOPER TEST ONLY**, and all links expire within seven days. Amounts are loaded again from the server; paid, incomplete, ambiguous, or reassigned bills are refused. Tokens stay in the URL fragment and are sent to the API in a POST body. Anyone holding a valid link can view that bill's flat and amounts, so treat the link as private. Rotating the secret or disabling `DEMO_PAYMENTS_ENABLED` revokes tenant links.
+
+**No real money is transferred.** The QR opens the mock checkout; it is not a bank/UPI QR. Simulations never modify rent, utility, payment, or danger-zone records. Test receipts are deterministic, not stored, and the preview resets on reload. Do not use this as proof of payment. Live collection later requires an approved gateway account with the owner's settlement account, authenticated payment confirmations, and a durable payment ledger; adding real credentials alone does not enable it.
+
 ## Automatic owner alerts
 
 The deployed web app provides `/api/cron/daily`. `vercel.json` calls it once daily at `0 4 * * *` UTC, or **09:30 IST**. The route requires `Authorization: Bearer <CRON_SECRET>`; Vercel sends this when `CRON_SECRET` is configured. Use a long random secret. The test button uses the signed-in user's Supabase bearer session, never the cron or service secret.

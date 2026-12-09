@@ -7,8 +7,22 @@ import { emailFailureMessage } from "../src/lib/email-errors";
 const request = vi.fn();
 const reminder = () => tenantReminderPlan(reminderData(), "2026-01-06").reminders[0];
 beforeEach(() => {
+  vi.stubEnv("DEMO_PAYMENTS_ENABLED", "false");
   request.mockReset(); vi.stubGlobal("fetch", request);
   for (const [key, value] of Object.entries({ RESEND_API_KEY: "test-email-secret", EMAIL_FROM: "Bhara <billing@example.test>", WHATSAPP_API_VERSION: "v27.0", WHATSAPP_PHONE_NUMBER_ID: "123456", WHATSAPP_ACCESS_TOKEN: "test-wa-secret", WHATSAPP_RENT_TEMPLATE: "bhara_monthly_bill_overdue", WHATSAPP_TEMPLATE_LANGUAGE: "en" })) vi.stubEnv(key, value);
+});
+it("adds the same demo checkout to automated and scheduled tenant email delivery", async () => {
+  vi.stubEnv("DEMO_PAYMENTS_ENABLED", "true");
+  vi.stubEnv("DEMO_PAYMENT_SECRET", "automatic-email-test-secret-at-least-32-characters");
+  vi.stubEnv("DEMO_PAYMENT_BASE_URL", "https://bhara.example.test");
+  request.mockResolvedValue(new Response(JSON.stringify({ id: "email-receipt" }), { status: 200 }));
+  const notice = reminder();
+  notice.unitId = "11111111-1111-4111-8111-111111111111";
+  notice.tenant.id = "22222222-2222-4222-8222-222222222222";
+  await deliverTenantReminder("tenant_email", notice, "test-link-key");
+  const body = JSON.parse(request.mock.calls[0][1].body);
+  expect(body.text).toContain("Open test checkout: https://bhara.example.test/pay#");
+  expect(body.text).toContain("bhara_demo_owner");
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it("submits email to the tenant with all amounts and an idempotency key", async () => {

@@ -16,6 +16,10 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
       SUPABASE_SERVICE_ROLE_KEY: "",
+      NEXT_PUBLIC_WEB_URL: "",
+      DEMO_PAYMENTS_ENABLED: "true",
+      DEMO_PAYMENT_SECRET: "playwright-only-demo-secret-not-for-production",
+      DEMO_PAYMENT_BASE_URL: "http://127.0.0.1:3100",
     },
   },
 });

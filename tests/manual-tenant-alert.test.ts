@@ -5,7 +5,7 @@ import { reminderData } from "./fixtures/tenant-reminder";
 const state = vi.hoisted(() => ({ send: vi.fn(), service: vi.fn() }));
 vi.mock("../src/lib/notifications", () => ({ sendEmail: state.send }));
 vi.mock("../src/lib/daily-job", () => ({ serviceClient: state.service }));
-import { sendManualTenantAlert } from "../src/lib/manual-tenant-alert";
+import { readBill, sendManualTenantAlert } from "../src/lib/manual-tenant-alert";
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
@@ -48,6 +48,7 @@ const db = {
 };
 const send = (month = "2026-01-01") => sendManualTenantAlert(db as unknown as SupabaseClient, "u", month);
 beforeEach(() => {
+  vi.stubEnv("DEMO_PAYMENTS_ENABLED", "false");
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-02-03T04:00:00Z"));
   tables = reminderData() as unknown as typeof tables;
   failTable = ""; failReceipt = false;
@@ -55,7 +56,26 @@ beforeEach(() => {
   state.service.mockReset().mockReturnValue(db);
   db.rpc.mockClear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+it("allows the public checkout to read a bill without generating rents or writing records", async () => {
+  const before = structuredClone(tables);
+  await readBill(db as unknown as SupabaseClient, "u", "2026-01-01");
+  expect(db.rpc).not.toHaveBeenCalled(); expect(tables).toEqual(before);
+});
+it("includes a signed test link in manually sent emails when enabled", async () => {
+  vi.stubEnv("DEMO_PAYMENTS_ENABLED", "true");
+  vi.stubEnv("DEMO_PAYMENT_SECRET", "manual-email-test-secret-at-least-32-characters");
+  vi.stubEnv("DEMO_PAYMENT_BASE_URL", "https://bhara.example.test");
+  const unitId = "11111111-1111-4111-8111-111111111111";
+  const tenantId = "22222222-2222-4222-8222-222222222222";
+  tables.units[0].id = unitId; tables.tenants[0].id = tenantId;
+  tables.tenancies[0].tenant_id = tenantId;
+  for (const row of [...tables.tenancies, ...tables.rent_records, ...tables.utility_bills]) row.unit_id = unitId;
+  await sendManualTenantAlert(db as unknown as SupabaseClient, unitId, "2026-01-01");
+  expect(state.send.mock.calls[0][2]).toContain("Open test checkout: https://bhara.example.test/pay#");
+  expect(state.send.mock.calls[0][2]).toContain("no real payment");
+});
 
 it("sends the selected historical month with fresh payments and prior-month utilities even with automatic reminders off", async () => {
   tables.settings[0].tenant_reminders_enabled = false;

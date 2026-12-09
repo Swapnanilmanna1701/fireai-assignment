@@ -1068,6 +1068,12 @@ export default function BharaApp() {
             <div className="settings-grid">
               <TenantReminderSettings data={data} onSaved={refresh} />
               <EmailSchedules data={data} onSaved={refresh} />
+              <section className="panel" aria-label="Developer payments">
+                <h2>Developer payments</h2>
+                <p>Try a sample checkout with one demo recipient. No money moves and real rent balances stay unchanged.</p>
+                <a className="button button-secondary" href={`${process.env.NEXT_PUBLIC_WEB_URL ?? ""}/pay`} target="_blank" rel="noreferrer">Open sample checkout</a>
+                <small>For a tenant’s bill, choose Preview test payment on the Rent page.</small>
+              </section>
               {session && (
                 <section className="panel" aria-label="Account">
                   <h2>Account</h2>

@@ -1,4 +1,25 @@
 @import "tailwindcss";
+.demo-checkout { max-width: 620px; margin: 0 auto; padding: 24px 16px 40px; }
+.demo-brand { display: inline-block; font-size: 24px; font-weight: 700; margin-bottom: 20px; }
+.demo-notice { background: #fff5dd; color: #704d10; padding: 16px; border: 1px solid #ead7aa; border-radius: 12px; margin-bottom: 16px; }
+.demo-notice p { margin-top: 4px; font-size: 14px; }
+.demo-payment-panel { display: grid; gap: 18px; overflow-wrap: anywhere; }
+.demo-payment-panel h1 { font-size: 27px; margin-bottom: 6px; }
+.demo-sample { color: var(--muted); font-size: 14px; }
+.demo-amount { display: grid; gap: 5px; }
+.demo-amount strong { font-size: 36px; color: var(--green); }
+.demo-breakdown { margin: 0; display: grid; gap: 10px; }
+.demo-breakdown > div { display: flex; justify-content: space-between; gap: 16px; }
+.demo-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+.demo-recipient { display: grid; gap: 4px; padding: 14px; background: var(--soft); border-radius: 10px; }
+.demo-recipient span { font-size: 13px; color: var(--muted); }
+.demo-qr { margin: 0; text-align: center; }
+.demo-qr img { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto; }
+.demo-qr figcaption { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.demo-actions { display: grid; gap: 10px; }
+.demo-actions .button { white-space: normal; min-height: 44px; }
+.demo-result { background: var(--soft); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
+.demo-footer { margin-top: 18px; font-size: 13px; line-height: 1.5; }
 :root {
   --green: #246449;
   --green-dark: #174b36;

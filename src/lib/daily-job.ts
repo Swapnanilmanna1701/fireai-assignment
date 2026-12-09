@@ -1,4 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { serviceClient } from "./server-client";
+export { serviceClient } from "./server-client";
 import type { Data, NotificationLog } from "./types";
 import { defaultSettings, emptyData } from "./types";
 import { alertSubjects, dueSubjects } from "./alerts";
@@ -6,15 +7,6 @@ import { deliver } from "./notifications";
 import { emailFailureMessage } from "./email-errors";
 import { istToday } from "./rules";
 import { runTenantReminders } from "./tenant-reminder-job";
-export function serviceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key)
-    throw new Error("Server database credentials are not configured");
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
 export async function runDaily(test = false) {
   const deadline = Date.now() + 50000;
   const db = serviceClient();
