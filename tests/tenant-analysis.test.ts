@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TenantAnalysis } from "../src/components/tenant-analysis";
 import { tenantPaymentAnalysis } from "../src/lib/tenant-analysis";
 import { shiftMonth } from "../src/lib/rules";
 import type { Data, Payment } from "../src/lib/types";
@@ -105,5 +108,63 @@ describe("tenant payment analysis", () => {
   it("does not flag future bills even when the dashboard month is ahead of today", () => {
     const data = history(["2026-02-01", "2026-03-01"]);
     expect(analyse(data, "2026-02-10", "2026-03-01")[0]).toMatchObject({ danger: false, overdueCount: 1 });
+  });
+});
+
+
+describe("clear tenant payment overview", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-02-10T06:00:00Z")); });
+  afterEach(() => vi.useRealTimers());
+  const render = (data = history(), loaded = true, stale = false) => renderToStaticMarkup(createElement(TenantAnalysis, {
+    data, month: "2026-02-01", apartmentId: "", loaded, stale, onDetails: () => {},
+  }));
+  it("leads with the balance and keeps monthly bills collapsed", () => {
+    const html = render();
+    for (const text of ["Overdue total", "Tenants overdue", "Tenants to check", "Balance due", "₹22,291.02", "Follow up", "Monthly bills (2)", "Total bill", "Left to pay"]) expect(html).toContain(text);
+    expect(html).not.toContain("Danger zone");
+    expect(html).not.toContain("Show chart");
+    expect(html).not.toContain(' open=""');
+  });
+  it("separates confirmed balances from missing bill details", () => {
+    const data = history(); data.utility_bills.pop();
+    const html = render(data);
+    expect(html).toContain("Known balance due");
+    expect(html).toContain("₹11,145.51");
+    expect(html).not.toContain("₹22,291.02");
+    expect(html).toContain("1 month needs bill details and is excluded from this balance");
+    expect(html).toContain("Missing water bill");
+    expect(html).toContain("Unconfirmed");
+  });
+  it("counts a tenant once in the summary while including balances from both flats", () => {
+    const data = history();
+    data.units.push({ ...data.units[0], id: "second-flat", flat_number: "002" });
+    data.tenancies.push({ ...data.tenancies[0], id: "second-tenancy", unit_id: "second-flat" });
+    data.rent_records.push(...data.rent_records.map((record) => ({ ...record, id: `${record.id}-second`, unit_id: "second-flat", tenancy_id: "second-tenancy" })));
+    data.utility_bills.push(...data.utility_bills.map((bill) => ({ ...bill, id: `${bill.id}-second`, unit_id: "second-flat" })));
+    const html = render(data);
+    expect(html).toContain("₹44,582.04");
+    expect(html).toContain("<dt>Tenants overdue</dt><dd>1</dd>");
+  });
+  it("does not present missing bills or failed loads as a zero balance", () => {
+    const missing = history(); missing.utility_bills = [];
+    expect(render(missing)).toContain("Needs checking");
+    const failed = history(); failed.utility_bills_error = "Offline";
+    const html = render(failed, true, true);
+    expect(html).toContain("Unavailable");
+    expect(html).toContain("Needs checking");
+    expect(html).toContain("Showing the last loaded records");
+    expect(html).not.toContain("₹22,291.02");
+  });
+  it("distinguishes paid, pending, no bills, empty data, and loading", () => {
+    const data = history();
+    for (const month of ["2026-01-01", "2026-02-01"]) pay(data, month);
+    data.utility_bills.forEach((bill) => bill.paid_on = "2026-02-10");
+    expect(render(data)).toContain('class="badge paid">Paid</span>');
+    vi.setSystemTime(new Date("2026-02-05T06:00:00Z"));
+    expect(render(history(["2026-02-01"]))).toContain("Payment pending");
+    data.rent_records = [];
+    expect(render(data)).toContain("No bills yet");
+    expect(render(emptyData)).toContain("No tenant history yet");
+    expect(render(data, false)).toContain("Waiting for tenant payment records");
   });
 });

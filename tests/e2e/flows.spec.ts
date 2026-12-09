@@ -981,7 +981,7 @@ test("owner schedules and cancels overdue emails in IST without sending immediat
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
-test("dashboard shows tenant payment charts and clears danger after arrears are settled", async ({ page }, testInfo) => {
+test("dashboard shows clear tenant balances and clears follow-up after arrears are settled", async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 320, height: 844 });
   const { fixture, today } = await signedIn(page);
   const month = today.slice(0, 7) + "-01";
@@ -1001,29 +1001,46 @@ test("dashboard shows tenant payment charts and clears danger after arrears are 
   }
   await page.reload();
   const analysis = page.getByRole("region", { name: "Tenant payment analysis", exact: true });
-  await expect(analysis.locator(".analysis-danger")).toHaveCount(1);
-  await expect(analysis.locator(".analysis-danger")).toContainText("2 consecutive overdue months");
+  const followUp = analysis.locator(".analysis-danger");
+  await expect(followUp).toHaveCount(1);
+  await expect(followUp).toContainText("2 consecutive months unpaid");
+  await expect(followUp.locator(".analysis-balance-row")).toContainText("₹20,000");
   await expect(analysis.locator(".analysis-tenant")).toHaveCount(10);
-  await expect(analysis.locator(".analysis-chart")).toContainText("Test resident");
-  await analysis.locator(".analysis-chart summary").click();
-  await expect(analysis.locator(".analysis-chart details")).toContainText("Rent due: ₹10,000");
-  await expect(analysis.locator(".analysis-chart details")).toContainText("Electricity due: ₹0");
+  await expect(analysis.locator(".analysis-summary")).toContainText("₹1,20,000");
+  await expect(analysis.locator(".analysis-history[open]")).toHaveCount(0);
+  await followUp.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(followUp.locator("details")).toHaveAttribute("open", "");
+  const oldBill = followUp.getByRole("region", { name: new Date(`${older}T12:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }), exact: true });
+  await expect(oldBill).toContainText("Total bill");
+  await expect(oldBill).toContainText("Left to pay");
+  await expect(oldBill).toContainText("Rent: ₹10,000");
+  await expect(oldBill).toContainText("Electricity: ₹0");
+  await followUp.getByRole("button", { name: "View flat details" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await analysis.getByRole("navigation", { name: "Tenant analysis pagination" }).getByRole("button", { name: "Next" }).click();
   await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
-  await analysis.getByRole("button", { name: "Show chart", exact: true }).click();
-  await expect(analysis.locator(".analysis-chart")).toBeFocused();
-  await expect(analysis.locator(".analysis-chart h3")).not.toContainText("Test resident");
-  await analysis.getByRole("combobox", { name: "Payment risk", exact: true }).selectOption("danger");
+  await analysis.getByRole("combobox", { name: "Show", exact: true }).selectOption("danger");
   await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
-  await expect(analysis.locator(".analysis-chart h3")).toContainText("Test resident");
+  await expect(analysis.locator(".analysis-summary")).toContainText("₹20,000");
+  await expect(followUp).toContainText("Test resident");
   await analysis.screenshot({ path: testInfo.outputPath("tenant-analysis.png") });
   fixture.payments.push({ id: "settled-old", rent_record_id: "old0", amount: 10000, paid_on: today, mode: "bank", voided_at: null, reference: "", note: "", void_reason: null });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(analysis.locator(".analysis-danger")).toHaveCount(0);
   await expect(analysis.getByText("No tenants match these filters.")).toBeVisible();
-  await analysis.getByRole("combobox", { name: "Payment risk", exact: true }).selectOption("all");
-  await analysis.getByLabel("Search tenant history", { exact: true }).fill("Resident 11");
+  await analysis.getByRole("combobox", { name: "Show", exact: true }).selectOption("all");
+  await analysis.getByLabel("Find a tenant", { exact: true }).fill("Resident 11");
   await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
-  await expect(analysis.locator(".analysis-chart h3")).toContainText("Resident 11");
+  await expect(analysis.locator(".analysis-tenant h3")).toHaveText("Resident 11");
+  fixture.utility_bills = fixture.utility_bills.filter((bill) => (bill as UtilityBill).id !== "water-11");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(analysis.locator(".analysis-balance-row")).toContainText("Needs checking");
+  await analysis.getByRole("combobox", { name: "Show", exact: true }).selectOption("review");
+  await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
+  await analysis.locator(".analysis-history summary").click();
+  await expect(analysis.locator(".analysis-history")).toContainText("Missing water bill");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
 });

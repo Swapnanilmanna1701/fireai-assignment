@@ -2590,7 +2590,7 @@ hr {
   margin-bottom: 24px;
 }
 .tenant-analysis > p,
-.analysis-chart > p {
+.analysis-explanation p {
   margin: 10px 0;
   line-height: 1.6;
   font-size: 13px;
@@ -2598,94 +2598,105 @@ hr {
 .analysis-summary {
   margin: 16px 0;
 }
+.analysis-summary small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  line-height: 1.5;
+}
 .analysis-filters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 16px;
+  margin-top: 20px;
 }
-.analysis-chart {
-  min-width: 0;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 16px;
-}
-.analysis-chart h3,
-.analysis-tenant h3,
-.analysis-tenant p,
-.analysis-chart small {
-  overflow-wrap: anywhere;
-}
-.analysis-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 12px 0;
-  font-size: 12px;
-}
-.analysis-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 5px;
-  background: currentColor;
-  border-radius: 2px;
-}
-.analysis-collected { color: #246449; }
-.analysis-rent { color: #ad493c; }
-.analysis-electricity { color: #996c20; }
-.analysis-water { color: #39759a; }
 .analysis-list {
   display: grid;
   gap: 12px;
 }
 .analysis-tenant {
   min-width: 0;
-  padding: 16px;
+  padding: 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
+  overflow-wrap: anywhere;
 }
 .analysis-danger {
   border-color: #d8978d;
   background: #fff9f7;
 }
-.analysis-tenant-heading {
+.analysis-tenant-heading,
+.analysis-balance-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+}
+.analysis-tenant-heading > div {
+  min-width: 0;
 }
 .analysis-tenant p {
   margin: 6px 0;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
-.analysis-timeline {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-  margin: 14px 0;
+.analysis-balance-row {
+  margin: 16px 0 8px;
 }
-.analysis-month {
-  min-width: 0;
-  border-radius: 6px;
-  padding: 10px 4px;
-  text-align: center;
-  font-size: 11px;
+.analysis-balance-row dt {
+  color: var(--muted);
+  font-size: 13px;
 }
-.analysis-month strong {
-  display: block;
-  margin-top: 6px;
-  font-size: 11px;
+.analysis-balance-row dd {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.analysis-history,
+.analysis-explanation {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.analysis-history > summary,
+.analysis-explanation > summary {
+  padding: 14px 0;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--green-dark);
+}
+.analysis-history > summary:hover,
+.analysis-explanation > summary:hover {
+  text-decoration: underline;
+}
+.analysis-bill {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.analysis-bill .rent-amounts {
+  margin: 16px 0;
+}
+.analysis-bill dd {
+  font-variant-numeric: tabular-nums;
+}
+.analysis-review-note {
+  color: #454f7b;
 }
 .analysis-paid { background: #e6f2e9; color: #174b36; }
 .analysis-overdue { background: #fae7e2; color: #8a342b; }
 .analysis-pending { background: #fff0d3; color: #775019; }
 .analysis-incomplete { background: #edf0f9; color: #454f7b; }
-.analysis-none { background: #f0f2ef; color: #5d685d; }
 @media (max-width: 600px) {
-  .analysis-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .analysis-timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .analysis-tenant { padding: 12px; }
+  .analysis-filters,
+  .analysis-summary { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .analysis-summary > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+  .analysis-summary dt { margin-bottom: 0; }
+  .analysis-summary small { grid-column: 1 / -1; margin-top: 0; font-size: 12px; }
+  .analysis-tenant { padding: 16px; }
+  .analysis-balance-row { align-items: flex-start; flex-direction: column; }
+  .analysis-balance-row .button { width: 100%; }
+  .analysis-bill .rent-amounts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .analysis-bill .rent-amounts > div { display: flex; justify-content: space-between; gap: 12px; }
+  .analysis-bill .rent-amounts dt { margin-bottom: 0; }
 }
