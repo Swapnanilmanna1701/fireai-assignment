@@ -112,6 +112,10 @@ it("prevents concurrent and repeated sends but recalculates when the bill change
   await send();
   expect(state.send).toHaveBeenCalledTimes(2);
   expect(state.send.mock.calls[1][2]).toContain("Outstanding balance: ₹10,145.51");
+  tables.tenants[0].email = "edited@example.test";
+  await send();
+  expect(state.send).toHaveBeenCalledTimes(3);
+  expect(state.send.mock.calls[2][0]).toBe("edited@example.test");
 });
 it("sanitizes provider failures and reserves retries atomically", async () => {
   state.send.mockRejectedValueOnce(new Error("secret-password"));

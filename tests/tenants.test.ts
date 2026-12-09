@@ -116,6 +116,7 @@ describe("tenants section", () => {
     expect(html).toContain("Import tenants CSV");
     expect(html).toContain("Export tenants CSV");
     expect(html).toContain("Edit move-in date");
+    expect(html).toContain("Edit email / phone");
     expect(render({ ...occupied, tenancies: [{ ...occupied.tenancies[0], end_date: "2025-02-01" }] })).not.toContain("Current Resident");
   });
   it("distinguishes unloaded data from an empty tenant list", () => {

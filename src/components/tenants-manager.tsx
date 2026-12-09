@@ -58,12 +58,12 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
                 <td>{rupees(row.unit.allotted_rent)}</td><td>{row.unit.unit_type}</td>
                 <td><Button variant="ghost" onClick={() => onDetails(row.unit)}>View flat {row.unit.flat_number}</Button>
                   {row.tenancy && <Button variant="ghost" onClick={() => setEditingDate(row.tenancy!)}>Edit move-in date</Button>}
-                  {row.resident && <Button variant="ghost" onClick={() => setContact(row.resident!)}>Reminder contact</Button>}</td>
+                  {row.resident && <Button variant="ghost" onClick={() => setContact(row.resident!)}>Edit email / phone</Button>}</td>
               </tr>)}</tbody>
             </table>
           </div>
         </>}
-    <Dialog open={!!contact} onClose={() => setContact(null)} title="Tenant reminder contact">
+    <Dialog open={!!contact} onClose={() => setContact(null)} title="Edit tenant contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}
     </Dialog>
     <Dialog open={!!editingDate} onClose={() => setEditingDate(null)} title="Edit move-in date">

@@ -228,7 +228,7 @@ for (const width of [320, 390, 768, 1280]) {
       if (tab === "Tenants") {
         const table = page.getByRole("region", { name: /Tenants table/ });
         await expect(table.getByText("resident.with.a.long.email.address@example.test")).toBeVisible();
-        await table.getByRole("button", { name: "Reminder contact", exact: true }).click();
+        await table.getByRole("button", { name: "Edit email / phone", exact: true }).click();
         await dialogFits();
         await page.getByRole("button", { name: "Import tenants CSV", exact: true }).click();
         await dialogFits();
@@ -283,15 +283,25 @@ test("move-in date edits retain input on failure and refresh tenant and unit det
 test("tenant contacts and reminder settings save without sending test messages", async ({ page }) => {
   const { calls, fixture } = await signedIn(page);
   await page.getByRole("button", { name: "Tenants", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("button", { name: "Reminder contact" }).click();
+  await page.getByRole("button", { name: "Edit email / phone" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Phone / WhatsApp number").fill("+919876543210");
   await dialog.getByLabel("Tenant email").fill("resident@example.test");
   await dialog.getByLabel("Send rent reminders by email").check();
   await dialog.getByLabel("Tenant has agreed to receive rent reminders on WhatsApp").check();
-  await dialog.getByRole("button", { name: "Save reminder contact" }).click();
+  await dialog.getByRole("button", { name: "Save contact details" }).click();
   await expect(dialog).not.toBeVisible();
   expect(fixture.tenants[0]).toMatchObject({ email: "resident@example.test", reminder_email: true, reminder_whatsapp: true });
+  await page.getByRole("button", { name: "Edit email / phone", exact: true }).click();
+  await expect(dialog.getByLabel("Tenant email")).toHaveValue("resident@example.test");
+  await dialog.getByLabel("Tenant email").fill("updated@example.test");
+  await dialog.getByRole("button", { name: "Save contact details" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole("row", { name: /Test resident/ })).toContainText("updated@example.test");
+  expect(fixture.tenants[0]).toMatchObject({ email: "updated@example.test", phone: "+919876543210", reminder_email: true, reminder_whatsapp: true });
+  await page.getByRole("button", { name: "Edit email / phone", exact: true }).click();
+  await expect(dialog.getByLabel("Tenant email")).toHaveValue("updated@example.test");
+  await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
   const settings = page.getByRole("region", { name: "Tenant bill reminders" });
   await settings.getByLabel("Enable automatic tenant reminders").check();

@@ -40,7 +40,7 @@ export function TenantImport({ data, onImported, onClose }: {
   return <div className="form">
     <p>Export Tenets.numbers as CSV with: Name, Apartment Name, Flat number, Phone number (+91), Date of Join, Email(Optional). The Tenets title row is optional. Enter an apartment on every row.</p>
     <p>Import units first. Flats are matched by apartment and flat number, and use the rent and type already saved in Units. New tenants mark their flats occupied automatically and owe the full month’s base rent even for a mid-month move-in.</p>
-    <p className="muted">Re-importing the same tenant updates contact details. Blank phone/email cells keep existing contacts; use Reminder contact to clear them. A different resident needs a move-out first. Existing join dates and rent history are preserved.</p>
+    <p className="muted">Re-importing the same tenant updates contact details. Blank phone/email cells keep existing contacts; use Edit email / phone to clear them. A different resident needs a move-out first. Existing join dates and rent history are preserved.</p>
     <p className="muted">Use YYYY-MM-DD or DD/MM/YYYY dates. A 10-digit phone number receives +91. Older Name, Apartment Name, Flat number, Rent, Flat Type files still use their original import rules.</p>
     <Button variant="secondary" onClick={() => download("tenants-template.csv", tenantCSVTemplate)}>Download tenants template</Button>
     <label className="upload"><strong>Choose tenants CSV</strong><span>CSV up to 2 MB · Maximum 500 rows</span>

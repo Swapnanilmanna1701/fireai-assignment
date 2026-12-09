@@ -9,7 +9,7 @@ import { Dialog } from "./ui/dialog";
 import { Field, Form } from "./forms";
 
 export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant; onSaved: () => Promise<void> }) {
-  return <Form label="Save reminder contact" onSubmit={async (form) => {
+  return <Form label="Save contact details" onSubmit={async (form) => {
     const parsed = reminderContactSchema.safeParse({ phone: form.get("phone"), email: form.get("email"), reminder_email: form.get("reminder_email") === "on", reminder_whatsapp: form.get("reminder_whatsapp") === "on" });
     if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join("; "));
     await rpc("save_tenant_reminder_contact", { p_tenant: tenant.id, p_phone: parsed.data.phone, p_email: parsed.data.email, p_email_enabled: parsed.data.reminder_email, p_whatsapp_enabled: parsed.data.reminder_whatsapp });
@@ -17,10 +17,10 @@ export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant;
   }}>
     <p>{tenant.full_name}</p>
     <Field label="Phone / WhatsApp number" hint="Include country code for WhatsApp, for example +919876543210."><input name="phone" type="tel" maxLength={30} defaultValue={tenant.phone} /></Field>
-    <Field label="Tenant email"><input name="email" type="email" maxLength={254} defaultValue={tenant.email ?? ""} /></Field>
+    <Field label="Tenant email" hint="Manual email alerts and automatic email reminders use this saved address."><input name="email" type="email" maxLength={254} defaultValue={tenant.email ?? ""} /></Field>
     <label className="checkbox-row"><input type="checkbox" name="reminder_email" defaultChecked={tenant.reminder_email ?? false} />Send rent reminders by email</label>
     <label className="checkbox-row"><input type="checkbox" name="reminder_whatsapp" defaultChecked={tenant.reminder_whatsapp ?? false} />Tenant has agreed to receive rent reminders on WhatsApp</label>
-    <p className="muted">Uncheck a channel to stop future reminders to this resident.</p>
+    <p className="muted">These switches control automatic reminders. You can save an email address and send manual email alerts without enabling automatic reminders.</p>
   </Form>;
 }
 
@@ -51,7 +51,7 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
     </div>)}
     {plan.issues.map((issue) => <p className="error" key={issue.unitId}>{issue.label}: {issue.reason}</p>)}
     {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the current billing month.</p>}
-    <Dialog open={!!contact} onClose={() => setContact(null)} title="Tenant reminder contact">
+    <Dialog open={!!contact} onClose={() => setContact(null)} title="Edit tenant contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}
     </Dialog>
   </section>;
