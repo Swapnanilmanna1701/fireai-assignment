@@ -323,6 +323,7 @@ test("tenant contacts and reminder settings save without sending test messages",
   await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
   const settings = page.getByRole("region", { name: "Tenant bill reminders" });
+  await expect(settings.locator(".record-row, .reminder-issues")).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Edit recipient" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Edit tenant contact" })).toHaveCount(0);
   await settings.getByLabel("Enable automatic tenant reminders").check();
@@ -901,18 +902,9 @@ test("pagination limits lists to ten entries and preserves filters, exports, and
       await expect(page.locator(selector)).toHaveCount(10);
     }
     if (tab === "Settings") {
-      const issues = page.locator(".reminder-issues");
-      await expect(issues.locator("summary")).toHaveText("20 flats need details before reminders can be sent");
-      await expect(issues.locator(".record-row").first()).not.toBeVisible();
-      await issues.locator("summary").focus();
-      await page.keyboard.press("Enter");
-      await expect(issues.locator(".record-row")).toHaveCount(10);
-      await expect(issues.locator(".record-row").first()).toBeVisible();
-      await expect(issues.locator(".error")).toHaveCount(0);
-      await issues.getByRole("button", { name: "Next" }).click();
-      await expect(issues.getByRole("navigation")).toContainText("Showing 11–20 of 20");
-      await issues.locator("summary").click();
-      await expect(issues.locator(".record-row").first()).not.toBeVisible();
+      const reminders = page.getByRole("region", { name: "Tenant bill reminders" });
+      await expect(reminders.locator(".record-row, .reminder-issues")).toHaveCount(0);
+      await expect(reminders.getByRole("button", { name: "Save tenant reminder settings" })).toBeVisible();
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }

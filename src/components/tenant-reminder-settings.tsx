@@ -1,9 +1,7 @@
 "use client";
 import type { Data, Tenant } from "@/lib/types";
-import { reminderContactSchema, tenantReminderPlan, whatsappRecipient } from "@/lib/tenant-reminders";
-import { monthLabel, shiftMonth } from "@/lib/rules";
+import { reminderContactSchema } from "@/lib/tenant-reminders";
 import { rpc } from "@/lib/supabase";
-import { PaginatedList } from "./ui/paginated-list";
 import { Field, Form } from "./forms";
 
 export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant; onSaved: () => Promise<void> }) {
@@ -24,7 +22,6 @@ export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant;
 
 export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved: () => Promise<void> }) {
   const settings = data.settings[0];
-  const plan = tenantReminderPlan(data);
   return <section className="panel" aria-label="Tenant bill reminders">
     <h2>Tenant bill reminders</h2>
     <p className="muted">This month’s full base rent plus the previous month’s electricity and water is due on the 5th of this month. Automatic reminders start on the 6th, at the daily scheduled run (09:30 IST by default). Connect the email and WhatsApp providers and set recipient contacts in Tenants before enabling.</p>
@@ -36,22 +33,5 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
       <label className="checkbox-row"><input name="repeat" type="checkbox" defaultChecked={settings?.tenant_reminders_repeat ?? false} />Repeat every 3 days while unpaid</label>
       <p className="muted">Otherwise, send once after the deadline. Failed submissions retry on a later daily run. Test alerts only contact the owner.</p>
     </Form>
-    <h3>{monthLabel(plan.month)} · Due {plan.dueDate}</h3>
-    {!plan.overdue && <p>No overdue reminders will be sent before the 6th.</p>}
-    {plan.reminders.map((reminder) => <div className="record-row" key={reminder.key}>
-      <div><strong>{reminder.tenant.full_name} · {reminder.apartment} · Flat {reminder.flat}</strong>
-        <small>Email: {reminder.tenant.reminder_email && reminder.tenant.email ? reminder.tenant.email : "not enabled"}</small>
-        <small>WhatsApp: {reminder.tenant.reminder_whatsapp && whatsappRecipient(reminder.tenant.phone) ? reminder.tenant.phone : "not enabled"}</small>
-        <details><summary>Preview reminder</summary><p className="reminder-preview">{reminder.text}</p></details>
-      </div>
-    </div>)}
-    {plan.issues.length > 0 && <details className="reminder-issues">
-      <summary>{plan.issues.length} {plan.issues.length === 1 ? "flat needs" : "flats need"} details before reminders can be sent</summary>
-      <p className="muted">Review the affected flats below. For {monthLabel(plan.month)} reminders, enter {monthLabel(shiftMonth(plan.month, -1))} electricity and water bills in Utilities, including ₹0 when there is no charge. Check recipient details in Tenants if needed.</p>
-      <PaginatedList key={plan.month} items={plan.issues} label="Reminder issues">{(issues) => issues.map((issue) => <div className="record-row" key={issue.unitId}>
-        <div><strong>{issue.label}</strong><small>{issue.reason}</small></div>
-      </div>)}</PaginatedList>
-    </details>}
-    {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the current billing month.</p>}
   </section>;
 }

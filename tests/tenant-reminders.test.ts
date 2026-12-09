@@ -57,29 +57,13 @@ describe("current rent plus previous-month utility reminders", () => {
     expect(plan(data).reminders).toHaveLength(0);
     expect(plan(data).issues[0].reason).toContain("ambiguous");
   });
-  it("previews recipients and complete amounts without sending anything", () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-06T04:00:00Z"));
-    const html = renderToStaticMarkup(createElement(TenantReminderSettings, { data: reminderData(), onSaved: async () => {} }));
-    for (const text of ["Tenant bill reminders", "Preview reminder", "resident@example.test", "Base rent:", "Electricity:", "Water:", "Outstanding balance:"]) expect(html).toContain(text);
-    expect(html).not.toContain("Edit recipient");
-    expect(html).not.toContain("Save contact details");
-    expect(html).not.toContain('class="reminder-issues"');
-  });
-  it("summarizes blocked reminders in a collapsed, neutral list of at most ten flats", () => {
+  it.each([true, false])("shows only reminder settings with complete bills: %s", (complete) => {
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-06T04:00:00Z"));
     const data = reminderData();
-    data.utility_bills = [];
-    data.units = Array.from({ length: 27 }, (_, i) => ({ ...data.units[0], id: `u${i}`, flat_number: String(i + 1) }));
-    data.rent_records = data.units.map((unit, i) => ({ ...data.rent_records[0], id: `r${i}`, unit_id: unit.id }));
+    if (!complete) data.utility_bills = [];
     const html = renderToStaticMarkup(createElement(TenantReminderSettings, { data, onSaved: async () => {} }));
-    expect(html).toContain('<details class="reminder-issues"><summary>27 flats need details');
-    expect(html).not.toContain('class="error"');
-    expect(html).not.toContain(' open=""');
-    expect(html.match(/class="record-row"/g)).toHaveLength(10);
-    expect(html).toContain("December 2025 electricity and water bills");
-    expect(html).toContain("Showing 1–10 of 27");
-    expect(plan(data).reminders).toHaveLength(0);
-    expect(plan(data).issues).toHaveLength(27);
+    for (const text of ["Tenant bill reminders", "Enable automatic tenant reminders", "Repeat every 3 days while unpaid", "Save tenant reminder settings"]) expect(html).toContain(text);
+    for (const text of ["Preview reminder", "resident@example.test", 'class="record-row"', 'class="reminder-issues"', "Edit recipient", "Save contact details"]) expect(html).not.toContain(text);
   });
 });
 
