@@ -6,9 +6,11 @@ Next.js App Router, TypeScript, Supabase/Postgres, React Hook Form + Zod, Rechar
 
 ## Application demo
 
-[Watch the Bhara application demo (MP4)](docs/bhara-demo.mp4)
+[Watch the Bhara application demo (MP4)]
 
-Download the recording if your browser does not play it directly.
+
+https://github.com/user-attachments/assets/d49c448a-b1e9-4842-8f14-8f2cf91adff6
+
 
 ## Run locally
 
