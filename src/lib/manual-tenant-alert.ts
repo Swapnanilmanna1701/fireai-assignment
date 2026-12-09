@@ -9,7 +9,7 @@ import { emailFailureMessage } from "./email-errors";
 import { serviceClient } from "./daily-job";
 import { readBill, BillError as ManualAlertError } from "./bill-data";
 export { readBill, billRequestSchema as manualAlertSchema, BillError as ManualAlertError } from "./bill-data";
-import { tenantEmailText } from "./demo-payment-links";
+import { tenantEmailContent } from "./demo-payment-links";
 
 export async function loadBill(client: SupabaseClient, unitId: string, month: string): Promise<Data> {
   const generated = await client.rpc("ensure_rents");
@@ -29,7 +29,7 @@ export async function sendManualTenantAlert(client: SupabaseClient, unitId: stri
   if (!email.success) throw new ManualAlertError(409, "Add a valid email address in this tenant’s details before sending an alert.");
   // Separate subjects keep manual alerts from suppressing scheduled reminders.
   const subject = `manual-tenant-bill:${unitId}:${month}:${reminder.tenant.id}`;
-  const text = tenantEmailText(reminder);
+  const { text, html } = tenantEmailContent(reminder);
   const hash = createHash("sha256").update(JSON.stringify([email.data, text])).digest("hex");
   const key = `${subject}:${today}:${hash}`;
   const db = serviceClient();
@@ -52,7 +52,7 @@ export async function sendManualTenantAlert(client: SupabaseClient, unitId: stri
   if (metadata.error) throw new Error("Could not record email recipient");
   let providerId;
   try {
-    providerId = await sendEmail(email.data, `Bhara · ${monthLabel(month)} rent payment reminder`, text, key);
+    providerId = await sendEmail(email.data, `Bhara · ${monthLabel(month)} rent payment reminder`, text, key, html);
   } catch (error) {
     const message = emailFailureMessage(error);
     const failed = await db.from("notification_log").update({ status: "failed", error: message }).eq("id", id);

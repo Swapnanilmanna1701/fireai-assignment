@@ -1,6 +1,6 @@
 import { sendEmail } from "./notifications";
 import { whatsappRecipient, type TenantReminder } from "./tenant-reminders";
-import { tenantEmailText } from "./demo-payment-links";
+import { tenantEmailContent } from "./demo-payment-links";
 
 function required(name: string) {
   const value = process.env[name];
@@ -10,7 +10,8 @@ function required(name: string) {
 export async function deliverTenantReminder(channel: "tenant_email" | "tenant_whatsapp", reminder: TenantReminder, key: string) {
   if (channel === "tenant_email") {
     if (!reminder.tenant.reminder_email || !reminder.tenant.email) throw new Error("Enable email reminders and enter the tenant email");
-    return sendEmail(reminder.tenant.email, `Bhara · ${reminder.month.slice(0, 7)} rent bill overdue`, tenantEmailText(reminder), key);
+    const { text, html } = tenantEmailContent(reminder);
+    return sendEmail(reminder.tenant.email, `Bhara · ${reminder.month.slice(0, 7)} rent bill overdue`, text, key, html);
   }
   const to = whatsappRecipient(reminder.tenant.phone);
   if (!reminder.tenant.reminder_whatsapp || !to) throw new Error("Enable WhatsApp reminders and enter the tenant phone with country code");

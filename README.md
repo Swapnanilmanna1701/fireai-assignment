@@ -137,6 +137,8 @@ Generate a secret with `openssl rand -hex 32`; keep it server-side. Use `https:/
 
 On **Rent**, choose **Preview test payment → Open test checkout** to check a tenant's bill without sending an email. The owner must be signed in to create this link. Tenants only need the link: no Bhara registration. Emails label it **DEVELOPER TEST ONLY**, and all links expire within seven days. Amounts are loaded again from the server; paid, incomplete, ambiguous, or reassigned bills are refused. Tokens stay in the URL fragment and are sent to the API in a POST body. Anyone holding a valid link can view that bill's flat and amounts, so treat the link as private. Rotating the secret or disabling `DEMO_PAYMENTS_ENABLED` revokes tenant links.
 
+Every manual, automatic, and scheduled tenant payment email displays a **Pay bill (test)** button in its HTML version, with the signed checkout URL behind the button rather than printed in the message. Both Resend and SMTP receive the same HTML and a plain-text fallback containing the link for clients that cannot display HTML. Already-sent emails are unchanged.
+
 **No real money is transferred.** The QR opens the mock checkout; it is not a bank/UPI QR. Simulations never modify rent, utility, payment, or danger-zone records. Test receipts are deterministic, not stored, and the preview resets on reload. Do not use this as proof of payment. Live collection later requires an approved gateway account with the owner's settlement account, authenticated payment confirmations, and a durable payment ledger; adding real credentials alone does not enable it.
 
 ### Razorpay Test checkout

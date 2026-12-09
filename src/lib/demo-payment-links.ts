@@ -50,9 +50,26 @@ export function verifyDemoPaymentToken(token: string, now = Date.now()): Claims 
   if (claims.expires <= now || claims.expires > now + 7 * 86400000) throw invalid();
   return claims;
 }
-export function tenantEmailText(reminder: TenantReminder) {
-  if (process.env.DEMO_PAYMENTS_ENABLED !== "true") return reminder.text;
-  return `${reminder.text}\n\nDEVELOPER TEST ONLY — no real payment\nOpen test checkout: ${createDemoPaymentLink(reminder)}\nNo Bhara account is needed. This link expires in seven days. Simulated payments do not settle your actual bill. Contact the owner to arrange real payment.`;
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+export function tenantEmailContent(reminder: TenantReminder) {
+  if (process.env.DEMO_PAYMENTS_ENABLED !== "true") return { text: reminder.text, html: undefined };
+  const url = createDemoPaymentLink(reminder);
+  const notice = "DEVELOPER TEST ONLY — no real payment";
+  const footer = "No Bhara account is needed. This link expires in seven days. Simulated payments do not settle your actual bill. Contact the owner to arrange real payment.";
+  return {
+    text: `${reminder.text}\n\n${notice}\nOpen test checkout: ${url}\n${footer}`,
+    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background-color:#ffffff;color:#17212b;font-family:Arial,sans-serif;font-size:16px;line-height:1.6">
+<div style="max-width:600px;margin:0 auto">
+<p>${escapeHtml(reminder.text).replaceAll("\n", "<br>")}</p>
+<p><strong>${notice}</strong></p>
+<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td bgcolor="#174e36" style="border-radius:6px;text-align:center">
+<a href="${escapeHtml(url)}" style="display:inline-block;border:14px solid #174e36;border-left-width:24px;border-right-width:24px;border-radius:6px;background-color:#174e36;color:#ffffff;font-size:16px;font-weight:bold;line-height:24px;text-decoration:none">Pay bill (test)</a>
+</td></tr></table>
+<p>${footer}</p>
+</div></body></html>`,
+  };
 }
 
 export type DemoCheckout = {

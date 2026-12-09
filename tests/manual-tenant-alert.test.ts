@@ -75,6 +75,9 @@ it("includes a signed test link in manually sent emails when enabled", async () 
   await sendManualTenantAlert(db as unknown as SupabaseClient, unitId, "2026-01-01");
   expect(state.send.mock.calls[0][2]).toContain("Open test checkout: https://bhara.example.test/pay#");
   expect(state.send.mock.calls[0][2]).toContain("no real payment");
+  const html = state.send.mock.calls[0][4];
+  expect(html).toContain(">Pay bill (test)</a>");
+  expect(state.send.mock.calls[0][2]).toContain(html.match(/href="([^"]+)"/)[1]);
 });
 
 it("sends the selected historical month with fresh payments and prior-month utilities even with automatic reminders off", async () => {

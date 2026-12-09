@@ -36,7 +36,7 @@ export function notificationPreview(message: string, limit = 500) {
     ? `${message.slice(0, limit)}… Open Bhara for all details.`
     : message;
 }
-export async function sendEmail(to: string, subject: string, message: string, key: string) {
+export async function sendEmail(to: string, subject: string, message: string, key: string, html?: string) {
     if (process.env.RESEND_API_KEY) {
       const response = await checkedFetch("https://api.resend.com/emails", {
         method: "POST",
@@ -50,6 +50,7 @@ export async function sendEmail(to: string, subject: string, message: string, ke
           to: [to],
           subject,
           text: message,
+          html,
         }),
       });
       const result = await response.json();
@@ -76,6 +77,7 @@ export async function sendEmail(to: string, subject: string, message: string, ke
         to: to,
         subject,
         text: message,
+        html,
       });
       return typeof result.messageId === "string" ? result.messageId : undefined;
     }

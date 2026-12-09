@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { reminderData } from "./fixtures/tenant-reminder";
 import { tenantReminderPlan } from "../src/lib/tenant-reminders";
-import { createDemoPaymentLink, demoAccount, demoPaymentConfig, tenantEmailText, verifyDemoPaymentToken } from "../src/lib/demo-payment-links";
+import { createDemoPaymentLink, demoAccount, demoPaymentConfig, tenantEmailContent, verifyDemoPaymentToken } from "../src/lib/demo-payment-links";
 const state = vi.hoisted(() => ({ authorize: vi.fn(), read: vi.fn(), service: vi.fn() }));
 vi.mock("../src/lib/server-auth", () => ({ authorizeRequest: state.authorize }));
 vi.mock("../src/lib/server-client", () => ({ serviceClient: state.service }));
@@ -63,7 +63,7 @@ it.each(["http://public.example.test", "https://user:password@example.test", "ht
 });
 it("requires explicit enablement and a long secret, but permits localhost development", async () => {
   vi.stubEnv("DEMO_PAYMENTS_ENABLED", "false");
-  expect(tenantEmailText(reminder())).toBe(reminder().text);
+  expect(tenantEmailContent(reminder())).toEqual({ text: reminder().text, html: undefined });
   expect((await post({ action: "view", token: "disabled" })).status).toBe(503);
   expect((await post({ action: "view" })).status).toBe(200);
   vi.stubEnv("DEMO_PAYMENTS_ENABLED", "true"); vi.stubEnv("DEMO_PAYMENT_SECRET", "short");
@@ -73,9 +73,25 @@ it("requires explicit enablement and a long secret, but permits localhost develo
   expect(state.read).not.toHaveBeenCalled();
 });
 it("labels email links as tests without promising a real collection", () => {
-  expect(tenantEmailText(reminder())).toContain("DEVELOPER TEST ONLY");
-  expect(tenantEmailText(reminder())).toContain("Open test checkout: https://bhara.example.test/pay#");
-  expect(tenantEmailText(reminder())).toContain("do not settle your actual bill");
+  const { text, html } = tenantEmailContent(reminder());
+  expect(text).toContain("DEVELOPER TEST ONLY");
+  expect(text).toContain("Open test checkout: https://bhara.example.test/pay#");
+  expect(text).toContain("do not settle your actual bill");
+  expect(html).toContain(">Pay bill (test)</a>");
+  const href = html!.match(/href="([^"]+)"/)![1];
+  expect(text).toContain(`Open test checkout: ${href}\n`);
+  expect(verifyDemoPaymentToken(new URL(href).hash.slice(1))).toMatchObject({ unit, tenant, month });
+  const visible = html!.replace(/<[^>]*>/g, "");
+  expect(visible).not.toContain("https://");
+  expect(visible).toContain("do not settle your actual bill");
+});
+it("escapes tenant and bill text so email content cannot inject markup or replace the payment button", () => {
+  const notice = { ...reminder(), text: `Hello <img src=x onerror="alert(1)"> & O'Reilly\n<a href="https://other.example">Pay here</a>` };
+  const { text, html } = tenantEmailContent(notice);
+  expect(text).toContain(notice.text);
+  expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; O&#39;Reilly<br>");
+  expect(html).not.toContain("<img");
+  expect(html!.match(/<a /g)).toHaveLength(1);
 });
 it("offers a sample checkout and failure/success simulations without authentication or database access", async () => {
   const response = await post({ action: "view" });

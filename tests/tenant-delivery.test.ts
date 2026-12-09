@@ -23,6 +23,8 @@ it("adds the same demo checkout to automated and scheduled tenant email delivery
   const body = JSON.parse(request.mock.calls[0][1].body);
   expect(body.text).toContain("Open test checkout: https://bhara.example.test/pay#");
   expect(body.text).toContain("Simulated payments do not settle your actual bill");
+  expect(body.html).toContain(">Pay bill (test)</a>");
+  expect(body.text).toContain(body.html.match(/href="([^"]+)"/)[1]);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it("submits email to the tenant with all amounts and an idempotency key", async () => {
@@ -33,6 +35,7 @@ it("submits email to the tenant with all amounts and an idempotency key", async 
   expect(url).toBe("https://api.resend.com/emails");
   expect(options.headers["Idempotency-Key"]).toBe("unique-key");
   expect(JSON.parse(options.body)).toMatchObject({ to: ["resident@example.test"], text: notice.text });
+  expect(JSON.parse(options.body)).not.toHaveProperty("html");
 });
 it("submits the approved WhatsApp template with 11 ordered body variables", async () => {
   request.mockResolvedValue(new Response(JSON.stringify({ messages: [{ id: "wa-receipt" }] }), { status: 200 }));
