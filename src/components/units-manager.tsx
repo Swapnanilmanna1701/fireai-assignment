@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import type { Apartment, Data, Unit } from "@/lib/types";
 import { rupees, unitOccupancy } from "@/lib/rules";
 import { Button } from "./ui/button";
+import { PaginatedList } from "./ui/paginated-list";
 import { Field } from "./forms";
 
 export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMoveIn, onMoveOut, onDetails, onDeleteApartment }: {
@@ -48,11 +49,11 @@ export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMov
           <div className="section-heading"><div><h2>{apartment.name}</h2><p>{rows.length} flats · {rows.filter((row) => row.occupied).length} occupied · {rows.filter((row) => !row.occupied).length} vacant</p></div><Button variant="danger" onClick={() => onDeleteApartment(apartment)}>Delete apartment</Button></div>
           <p className="muted units-occupancy-note">Current occupancy is separate from rent payment status. Marking a flat occupied adds a resident; marking it vacant records their move-out and keeps rent history.</p>
           {!visible.length ? <div className="empty-state compact"><h3>{rows.length ? "No flats match your filters" : "No flats in this apartment yet"}</h3><p>{rows.length ? "Try a different flat number or occupancy filter." : "Choose Add unit above to create the first flat."}</p></div>
-            : <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Flats table, scroll horizontally on smaller screens">
+            : <PaginatedList key={JSON.stringify([apartment?.id, status, search])} items={visible} label="Flats">{(pageRows) => <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Flats table, scroll horizontally on smaller screens">
               <table>
                 <caption className="sr-only">Flats and current occupancy in {apartment.name}</caption>
                 <thead><tr><th scope="col">Flat number</th><th scope="col">Flat type</th><th scope="col">Occupancy</th><th scope="col">Current resident</th><th scope="col">Recorded headcount</th><th scope="col">Monthly rent</th><th scope="col">Manage</th></tr></thead>
-                <tbody>{visible.map((row) => <tr key={row.unit.id}>
+                <tbody>{pageRows.map((row) => <tr key={row.unit.id}>
                   <th scope="row">{row.unit.flat_number}</th>
                   <td>{row.unit.unit_type}</td>
                   <td><span className={`badge ${row.occupied ? "paid" : "vacant"}`}>{row.occupied ? "Occupied" : "Vacant"}</span></td>
@@ -67,7 +68,7 @@ export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMov
                   </div></td>
                 </tr>)}</tbody>
               </table>
-            </div>}
+            </div>}</PaginatedList>}
         </>}
   </section>;
 }

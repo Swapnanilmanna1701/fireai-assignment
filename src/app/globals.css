@@ -1313,6 +1313,21 @@ tr.chosen {
   border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  font-size: 13px;
+}
+.pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .delivery-log small {
   flex-basis: 100%;
   color: #646b5e;

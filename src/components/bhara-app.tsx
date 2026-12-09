@@ -48,6 +48,7 @@ import { UtilityBills, UtilityPaymentForm } from "./utility-bills";
 import { startAutoRefresh } from "@/lib/auto-refresh";
 import { readPersonalDetails } from "@/lib/profile";
 import { Button } from "./ui/button";
+import { PaginatedList } from "./ui/paginated-list";
 import { Dialog } from "./ui/dialog";
 import {
   Field,
@@ -1010,7 +1011,7 @@ export default function BharaApp() {
                   </Button>
                 </div>
                 {allHistory.length ? (
-                  <div className="table-scroll">
+                  <PaginatedList key={apartment} items={[...allHistory].reverse()} label="History">{(pageRows) => <div className="table-scroll">
                     <table>
                       <thead>
                         <tr>
@@ -1022,7 +1023,7 @@ export default function BharaApp() {
                         </tr>
                       </thead>
                       <tbody>
-                        {[...allHistory].reverse().map((h) => (
+                        {pageRows.map((h) => (
                           <tr
                             key={h.month}
                             className={h.month === month ? "chosen" : ""}
@@ -1047,7 +1048,7 @@ export default function BharaApp() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </div>}</PaginatedList>
                 ) : (
                   <div className="empty-state compact">
                     <ChartNoAxesCombined size={30} />
@@ -1260,10 +1261,7 @@ export default function BharaApp() {
                 </div>
                 <div className="delivery-log">
                   {data.notification_log.length ? (
-                    [...data.notification_log]
-                      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                      .slice(0, 15)
-                      .map((l) => (
+                    <PaginatedList items={[...data.notification_log].sort((a, b) => b.created_at.localeCompare(a.created_at))} label="Delivery log">{(pageRows) => pageRows.map((l) => (
                         <div key={l.id}>
                           <strong>{l.channel.replace("tenant_", "Tenant ")}</strong>
                           {l.recipient_unit_id && <small>{data.apartments.find((apartment) => apartment.id === data.units.find((unit) => unit.id === l.recipient_unit_id)?.apartment_id)?.name} · Flat {data.units.find((unit) => unit.id === l.recipient_unit_id)?.flat_number} · {l.billing_month?.slice(0, 7)}</small>}
@@ -1282,7 +1280,7 @@ export default function BharaApp() {
                             {l.error ? ` · ${l.error}` : ""}
                           </small>
                         </div>
-                      ))
+                      ))}</PaginatedList>
                   ) : (
                     <div className="subtle-box">
                       <Bell size={22} />

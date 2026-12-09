@@ -8,6 +8,7 @@ import { pastDate } from "@/lib/validation";
 import { electricityAmount, electricityRateSchema, utilityBillSchema, utilityMonthSchema, utilityRows, utilityRupees } from "@/lib/utilities";
 import type { Data, Unit, UtilityBill, UtilityKind } from "@/lib/types";
 import { Button } from "./ui/button";
+import { PaginatedList } from "./ui/paginated-list";
 import { Dialog } from "./ui/dialog";
 import { Field, Form } from "./forms";
 import { ElectricityImport } from "./electricity-import";
@@ -149,13 +150,13 @@ export function UtilityTable({ data, bills, month, kind, apartmentId, disabled, 
     <div className="panel">
       <div className="section-heading"><div><h2>{monthLabel(month)}</h2><p>{rows.filter((row) => !row.bill).length} flats without a bill. Totals include recorded {kind} bills only.</p></div></div>
       {!rows.length ? <p>No flats in this selection. Add flats in Units or choose another apartment.</p>
-        : <div className="table-scroll units-table" tabIndex={0} role="region" aria-label={`${kind === "electricity" ? "Electricity" : "Water"} bills table`}>
+        : <PaginatedList key={JSON.stringify([month, kind, apartmentId])} items={rows} label={`${kind} bills`}>{(pageRows) => <div className="table-scroll units-table" tabIndex={0} role="region" aria-label={`${kind === "electricity" ? "Electricity" : "Water"} bills table`}>
           <table>
             <caption className="sr-only">{kind} bills for {monthLabel(month)}</caption>
             <thead><tr><th scope="col">Apartment name</th><th scope="col">Flat number</th>
               {kind === "electricity" && <><th scope="col">Meter reading — consumed units (kWh)</th><th scope="col">Rate (₹/unit)</th></>}
               <th scope="col">{kind === "electricity" ? "Calculated amount" : "Water bill"}</th><th scope="col">Status</th><th scope="col">Manage</th></tr></thead>
-            <tbody>{rows.map(({ unit, apartment, bill }) => <tr key={unit.id}>
+            <tbody>{pageRows.map(({ unit, apartment, bill }) => <tr key={unit.id}>
               <td>{apartment?.name ?? "Apartment unavailable"}</td><th scope="row">{unit.flat_number}</th>
               {kind === "electricity" && <><td>{bill?.consumed_units ?? "—"}</td><td>{bill?.unit_rate == null ? "—" : utilityRupees(bill.unit_rate)}</td></>}
               <td>{bill ? utilityRupees(bill.amount) : "—"}</td>
@@ -167,7 +168,7 @@ export function UtilityTable({ data, bills, month, kind, apartmentId, disabled, 
               </div></td>
             </tr>)}</tbody>
           </table>
-        </div>}
+        </div>}</PaginatedList>}
     </div>
   </>;
 }

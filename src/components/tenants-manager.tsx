@@ -5,6 +5,7 @@ import type { Data, Tenant, Tenancy, Unit } from "@/lib/types";
 import { rupees, unitOccupancy } from "@/lib/rules";
 import { download, tenantCSVHeaders, toCSV } from "@/lib/csv";
 import { Button } from "./ui/button";
+import { PaginatedList } from "./ui/paginated-list";
 import { Field } from "./forms";
 import { Dialog } from "./ui/dialog";
 import { TenantReminderContactForm } from "./tenant-reminder-settings";
@@ -47,11 +48,11 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
       : !rows.length ? <div className="empty-state compact"><h3>No tenants to show</h3><p>Mark a flat occupied in Units and enter the resident’s details, or import a tenants CSV. Check your filters if you already have residents.</p></div>
         : <>
           <p className="units-occupancy-note">{rows.length} current tenants · Export includes the tenants matching these filters.</p>
-          <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Tenants table, scroll horizontally on smaller screens">
+          <PaginatedList key={JSON.stringify([apartmentId, search])} items={rows} label="Tenants">{(pageRows) => <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Tenants table, scroll horizontally on smaller screens">
             <table>
               <caption className="sr-only">Current tenants and their flats</caption>
               <thead><tr>{tenantCSVHeaders.map((name) => <th scope="col" key={name}>{name}</th>)}<th scope="col">Rent</th><th scope="col">Flat Type</th><th scope="col">Details</th></tr></thead>
-              <tbody>{rows.map((row) => <tr key={row.unit.id}>
+              <tbody>{pageRows.map((row) => <tr key={row.unit.id}>
                 <th scope="row">{row.resident?.full_name ?? "Resident unavailable"}</th>
                 <td>{row.apartment?.name ?? "Apartment unavailable"}</td><td>{row.unit.flat_number}</td>
                 <td>{row.resident?.phone || "—"}</td><td>{row.tenancy?.start_date}</td><td>{row.resident?.email || "—"}</td>
@@ -61,7 +62,7 @@ export function TenantsManager({ data, loaded, onImport, onDetails, onSaved }: {
                   {row.resident && <Button variant="ghost" onClick={() => setContact(row.resident!)}>Edit email / phone</Button>}</td>
               </tr>)}</tbody>
             </table>
-          </div>
+          </div>}</PaginatedList>
         </>}
     <Dialog open={!!contact} onClose={() => setContact(null)} title="Edit tenant contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}

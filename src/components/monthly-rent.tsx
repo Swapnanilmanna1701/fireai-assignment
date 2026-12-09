@@ -6,6 +6,7 @@ import { tenantReminderPlan } from "@/lib/tenant-reminders";
 import { TenantEmailAlert } from "./tenant-email-alert";
 import type { Data, RentRecord, UtilityBill } from "@/lib/types";
 import { Button } from "./ui/button";
+import { PaginatedList } from "./ui/paginated-list";
 
 export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPayment, onUtilityPayment, onUtilities, onRefresh }: {
   data: Data; month: string; apartmentId: string; loaded: boolean; syncStatus: string;
@@ -50,7 +51,7 @@ export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPa
         </div>
         <div id="rent-status-panel" role="tabpanel" aria-labelledby={`rent-tab-${selected}`} tabIndex={0}>
           <p className="rent-list-note">One row per flat. Missing electricity or water bills stay in Due until entered; enter a zero bill when there is no charge. Rent records retain their original residents.</p>
-          {visible.length ? <ul className="rent-list">{visible.map((row) => <li className="rent-row" key={row.unit.id}>
+          {visible.length ? <PaginatedList key={JSON.stringify([month, apartmentId, selected])} items={visible} label="Rent">{(pageRows) => <ul className="rent-list">{pageRows.map((row) => <li className="rent-row" key={row.unit.id}>
             <div className="rent-resident">
               <h3>{row.apartment?.name || "Apartment unavailable"} · Flat {row.unit.flat_number}</h3>
               <p>{row.residents.length ? [...new Set(row.residents.map((item) => item.resident?.full_name || "Resident unavailable"))].join(" / ") : "No rent recorded for this flat this month"}</p>
@@ -80,7 +81,7 @@ export function MonthlyRent({ data, month, apartmentId, loaded, syncStatus, onPa
                   || (!reminders.reminders.find((item) => item.unitId === row.unit.id)?.tenant.email ? "Add an email address in the tenant’s details." : undefined)}
               />}
             </div>
-          </li>)}</ul> : <div className="empty-state compact">
+          </li>)}</ul>}</PaginatedList> : <div className="empty-state compact">
             <h3>{!rows.length ? "No bills for this month" : selected === "Due" ? "All monthly bills are settled" : "No fully paid monthly bills yet"}</h3>
             <p>{!rows.length ? "Choose another month or apartment, or enter this month’s charges." : "A flat appears in Paid when both utility bills are entered and its full monthly balance is settled."}</p>
           </div>}

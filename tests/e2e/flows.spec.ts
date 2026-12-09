@@ -190,7 +190,7 @@ async function signedIn(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Your rentals, at a glance." }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /T1.*Pending/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^T1 (Pending|Overdue)/ })).toBeVisible();
   return { calls, fixture, today };
 }
 for (const width of [320, 390, 768, 1280]) {
@@ -780,4 +780,76 @@ test("a signed-in account can manage all settings and backups without roles", as
   await expect(
     page.getByRole("button", { name: "Import CSV", exact: true }),
   ).toBeEnabled();
+});
+
+test("pagination limits lists to ten entries and preserves filters, exports, and totals", async ({ page }) => {
+  const { fixture, today } = await signedIn(page);
+  const month = today.slice(0, 7) + "-01";
+  for (let i = 2; i <= 21; i++) {
+    fixture.units.push({ ...(fixture.units[0] as object), id: `u${i}`, flat_number: `T${i}` });
+    fixture.tenants.push({ ...(fixture.tenants[0] as object), id: `tenant${i}`, full_name: `Resident ${i}` });
+    fixture.tenancies.push({ ...(fixture.tenancies[0] as object), id: `t${i}`, unit_id: `u${i}`, tenant_id: `tenant${i}` });
+    fixture.rent_records.push({ ...(fixture.rent_records[0] as object), id: `r${i}`, unit_id: `u${i}`, tenancy_id: `t${i}` });
+    fixture.rent_records.push({ ...(fixture.rent_records[0] as object), id: `historic${i}`, month: shiftMonth(month, 1 - i) });
+  }
+  fixture.notification_log = Array.from({ length: 21 }, (_, i) => ({ id: `log${i}`, channel: "email", status: "failed", created_at: `${today}T12:00:${String(i).padStart(2, "0")}Z`, error: `Attempt ${i}` }));
+  await page.reload();
+  async function navigate(tab: string) {
+    await page.getByRole("button", { name: new RegExp(`^${tab}(?:\\s|$)`) }).filter({ visible: true }).click();
+  }
+  for (const [tab, label, selector] of [
+    ["Units", "Flats", ".units-table tbody tr"],
+    ["Tenants", "Tenants", ".units-table tbody tr"],
+    ["Rent", "Rent", ".rent-row"],
+    ["Utilities", "electricity bills", ".units-table tbody tr"],
+    ["History", "History", ".history-table tbody tr"],
+    ["Settings", "Delivery log", ".delivery-log > div"],
+  ]) {
+    await navigate(tab);
+    const pagination = page.getByRole("navigation", { name: `${label} pagination`, exact: true });
+    await expect(pagination).toContainText("Showing 1–10 of 21");
+    await expect(page.locator(selector)).toHaveCount(10);
+    await expect(pagination.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await pagination.getByRole("button", { name: "Next" }).click();
+    await expect(pagination).toContainText("Showing 11–20 of 21");
+    await expect(page.locator(selector)).toHaveCount(10);
+    if (tab === "Tenants") {
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Export tenants CSV" }).click();
+      const stream = await (await download).createReadStream();
+      let csv = "";
+      for await (const chunk of stream!) csv += chunk.toString();
+      expect(csv.trim().split(/\r?\n/)).toHaveLength(22);
+    }
+    if (tab === "Rent") await expect(page.locator(".rent-summary")).toContainText("₹2,10,000");
+    await pagination.getByRole("button", { name: "Next" }).click();
+    await expect(page.locator(selector)).toHaveCount(1);
+    await expect(pagination).toContainText("Page 3 of 3");
+    await expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
+    await pagination.getByRole("button", { name: "Previous" }).click();
+    await expect(pagination).toContainText("Page 2 of 3");
+    if (tab === "Units" || tab === "Tenants") {
+      await page.getByRole("textbox", { name: `Search ${tab.toLowerCase()}` }).fill("T2");
+      await expect(page.locator(selector)).toHaveCount(3);
+      await expect(pagination).toHaveCount(0);
+      await page.getByRole("textbox", { name: `Search ${tab.toLowerCase()}` }).fill("");
+      await expect(pagination).toContainText("Page 1 of 3");
+    }
+    if (tab === "Utilities") {
+      await page.getByRole("tab", { name: "Water", exact: true }).click();
+      await expect(page.getByRole("navigation", { name: "water bills pagination" })).toContainText("Page 1 of 3");
+      await expect(page.locator(selector)).toHaveCount(10);
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  const logPagination = page.getByRole("navigation", { name: "Delivery log pagination" });
+  await logPagination.getByRole("button", { name: "Next" }).click();
+  fixture.notification_log = fixture.notification_log.slice(0, 11);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(logPagination).toContainText("Showing 11–11 of 11");
+  await expect(logPagination.getByRole("button", { name: "Next" })).toBeDisabled();
+  fixture.notification_log = [];
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(logPagination).toHaveCount(0);
+  await expect(page.locator(".delivery-log .subtle-box")).toBeVisible();
 });
