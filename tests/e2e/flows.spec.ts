@@ -323,6 +323,8 @@ test("tenant contacts and reminder settings save without sending test messages",
   await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
   const settings = page.getByRole("region", { name: "Tenant bill reminders" });
+  await expect(settings.getByRole("button", { name: "Edit recipient" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Edit tenant contact" })).toHaveCount(0);
   await settings.getByLabel("Enable automatic tenant reminders").check();
   await settings.getByRole("button", { name: "Save tenant reminder settings" }).click();
   await expect.poll(() => calls.some((call) => call.name === "save_tenant_reminder_settings" && call.args.p_enabled === true)).toBe(true);

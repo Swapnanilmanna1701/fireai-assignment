@@ -1,11 +1,8 @@
 "use client";
-import { useState } from "react";
 import type { Data, Tenant } from "@/lib/types";
 import { reminderContactSchema, tenantReminderPlan, whatsappRecipient } from "@/lib/tenant-reminders";
 import { monthLabel, shiftMonth } from "@/lib/rules";
 import { rpc } from "@/lib/supabase";
-import { Button } from "./ui/button";
-import { Dialog } from "./ui/dialog";
 import { PaginatedList } from "./ui/paginated-list";
 import { Field, Form } from "./forms";
 
@@ -26,12 +23,11 @@ export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant;
 }
 
 export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved: () => Promise<void> }) {
-  const [contact, setContact] = useState<Tenant | null>(null);
   const settings = data.settings[0];
   const plan = tenantReminderPlan(data);
   return <section className="panel" aria-label="Tenant bill reminders">
     <h2>Tenant bill reminders</h2>
-    <p className="muted">This month’s full base rent plus the previous month’s electricity and water is due on the 5th of this month. Automatic reminders start on the 6th, at the daily scheduled run (09:30 IST by default). Connect the email and WhatsApp providers and set recipient contacts before enabling.</p>
+    <p className="muted">This month’s full base rent plus the previous month’s electricity and water is due on the 5th of this month. Automatic reminders start on the 6th, at the daily scheduled run (09:30 IST by default). Connect the email and WhatsApp providers and set recipient contacts in Tenants before enabling.</p>
     <Form label="Save tenant reminder settings" onSubmit={async (form) => {
       await rpc("save_tenant_reminder_settings", { p_enabled: form.get("enabled") === "on", p_repeat: form.get("repeat") === "on" });
       await onSaved();
@@ -48,7 +44,6 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
         <small>WhatsApp: {reminder.tenant.reminder_whatsapp && whatsappRecipient(reminder.tenant.phone) ? reminder.tenant.phone : "not enabled"}</small>
         <details><summary>Preview reminder</summary><p className="reminder-preview">{reminder.text}</p></details>
       </div>
-      <Button variant="secondary" onClick={() => setContact(reminder.tenant)}>Edit recipient</Button>
     </div>)}
     {plan.issues.length > 0 && <details className="reminder-issues">
       <summary>{plan.issues.length} {plan.issues.length === 1 ? "flat needs" : "flats need"} details before reminders can be sent</summary>
@@ -58,8 +53,5 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
       </div>)}</PaginatedList>
     </details>}
     {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the current billing month.</p>}
-    <Dialog open={!!contact} onClose={() => setContact(null)} title="Edit tenant contact">
-      {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}
-    </Dialog>
   </section>;
 }

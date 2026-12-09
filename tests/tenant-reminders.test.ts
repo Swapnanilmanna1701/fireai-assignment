@@ -60,7 +60,9 @@ describe("current rent plus previous-month utility reminders", () => {
   it("previews recipients and complete amounts without sending anything", () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-06T04:00:00Z"));
     const html = renderToStaticMarkup(createElement(TenantReminderSettings, { data: reminderData(), onSaved: async () => {} }));
-    for (const text of ["Tenant bill reminders", "Preview reminder", "resident@example.test", "Base rent:", "Electricity:", "Water:", "Outstanding balance:", "Edit recipient"]) expect(html).toContain(text);
+    for (const text of ["Tenant bill reminders", "Preview reminder", "resident@example.test", "Base rent:", "Electricity:", "Water:", "Outstanding balance:"]) expect(html).toContain(text);
+    expect(html).not.toContain("Edit recipient");
+    expect(html).not.toContain("Save contact details");
     expect(html).not.toContain('class="reminder-issues"');
   });
   it("summarizes blocked reminders in a collapsed, neutral list of at most ten flats", () => {
