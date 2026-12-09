@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { electricityCSVTemplate, saveElectricityImport, validateElectricityImport } from "../src/lib/electricity-import";
+import { utilityCSVTemplates, saveUtilityImport, validateUtilityImport } from "../src/lib/utility-import";
 import { flatMonthlyBill, shiftMonth } from "../src/lib/rules";
 import { emptyData, type Data, type UtilityBill } from "../src/lib/types";
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/supabase", () => ({ rpc }));
+const electricityCSVTemplate = utilityCSVTemplates.electricity;
 const month = "2025-11-01";
 const data: Data = { ...emptyData,
   apartments: [{ id: "a", name: "Example Apartment" }, { id: "b", name: "Other Apartment" }],
@@ -16,7 +17,7 @@ const data: Data = { ...emptyData,
 };
 const source = "Electricity bill(Nov)\r\n" + electricityCSVTemplate + "Example Apartment,001,123.45";
 const existing: UtilityBill = { id: "e", unit_id: "u1", kind: "electricity", month, consumed_units: 100, unit_rate: 7.25, amount: 725, version: 3, paid_on: null, payment_mode: null, payment_note: "" };
-const parse = (csv = source, bills: UtilityBill[] = [], selectedMonth = month, rate = "7.25") => validateElectricityImport(csv, data, bills, selectedMonth, rate);
+const parse = (csv = source, bills: UtilityBill[] = [], selectedMonth = month, rate = "7.25") => validateUtilityImport(csv, data, bills, selectedMonth, "electricity", rate);
 beforeEach(() => { vi.clearAllMocks(); rpc.mockResolvedValue("saved-bill-id"); });
 
 describe("electricity CSV preview", () => {
@@ -73,14 +74,14 @@ describe("electricity CSV preview", () => {
 describe("saving electricity imports and rent synchronization", () => {
   it("uses the manual bill RPC with a version check and does not mark a bill paid", async () => {
     const row = parse(source, [existing])[0].row!;
-    expect(await saveElectricityImport([row])).toEqual([{ line: 3, ok: true }]);
+    expect(await saveUtilityImport([row])).toEqual([{ line: 3, ok: true }]);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_utility_bill", { p_unit: "u1", p_kind: "electricity", p_month: month,
       p_version: 3, p_units: 123.45, p_rate: 7.25, p_amount: null });
   });
   it("reports stale/paid failures per line and preserves successful saves", async () => {
     rpc.mockRejectedValueOnce(new Error("This bill changed. Refresh and try again."));
     const rows = parse(electricityCSVTemplate + "Example Apartment,001,100\nExample Apartment,302,200").map((item) => item.row!);
-    expect(await saveElectricityImport(rows)).toEqual([
+    expect(await saveUtilityImport(rows)).toEqual([
       { line: 2, ok: false, error: "This bill changed. Refresh and try again." }, { line: 3, ok: true },
     ]);
     expect(rpc).toHaveBeenCalledTimes(2);

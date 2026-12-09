@@ -11,10 +11,10 @@ import { Button } from "./ui/button";
 import { PaginatedList } from "./ui/paginated-list";
 import { Dialog } from "./ui/dialog";
 import { Field, Form } from "./forms";
-import { ElectricityImport } from "./electricity-import";
+import { UtilityImport } from "./utility-import";
 
 type BillAction = { action: "edit"; unit: Unit; kind: UtilityKind; month: string; bill?: UtilityBill }
-  | { action: "pay" | "reverse"; bill: UtilityBill } | { action: "rate" | "import" };
+  | { action: "pay" | "reverse"; bill: UtilityBill } | { action: "rate" } | { action: "import"; kind: UtilityKind };
 
 export function UtilityBills({ data, loaded, onWorkspaceRefresh, initialMonth, initialApartmentId }: { data: Data; loaded: boolean; onWorkspaceRefresh: () => Promise<void>; initialMonth?: string; initialApartmentId?: string }) {
   const [month, setMonth] = useState(initialMonth ?? shiftMonth(monthOf(istToday()), -1));
@@ -86,14 +86,18 @@ export function UtilityBills({ data, loaded, onWorkspaceRefresh, initialMonth, i
         <div><h2>Electricity rate</h2><p>{defaultRate == null ? "No default rate set. Enter your applicable rate before saving an electricity bill." : `Default: ${utilityRupees(defaultRate)} per unit (kWh)`}</p>
           <p>Amount = consumed units × rate. Enter this month’s consumption, not the meter’s cumulative reading. Saved bills retain their own rate; fixed charges and taxes are not added automatically.</p></div>
         <div className="unit-table-actions"><Button variant="secondary" disabled={!ready || !!error} onClick={() => setModal({ action: "rate" })}>Set default rate</Button>
-          <Button variant="secondary" disabled={!ready || !!error} onClick={() => { setNotice(""); setModal({ action: "import" }); }}>Import electricity CSV</Button></div>
+          <Button variant="secondary" disabled={!ready || !!error} onClick={() => { setNotice(""); setModal({ action: "import", kind }); }}>Import electricity CSV</Button></div>
+      </div>}
+      {kind === "water" && <div className="panel section-heading tenants-heading">
+        <div><h2>Water bills</h2><p>Import water charges for the selected usage month using Apartment Name, Unit Number, and Water Bill(Rs).</p></div>
+        <Button variant="secondary" disabled={!ready || !!error} onClick={() => { setNotice(""); setModal({ action: "import", kind }); }}>Import water CSV</Button>
       </div>}
       {!ready ? <p role="status">Utility records have not loaded for this month.</p>
         : <UtilityTable data={data} bills={bills} month={month} kind={kind} apartmentId={apartmentId} disabled={!!error}
           onAction={(action) => { setNotice(""); setModal(action); }} />}
     </div>
-    <Dialog open={!!modal} onClose={() => setModal(null)} title={modal?.action === "import" ? "Import electricity bills" : modal?.action === "rate" ? "Default electricity rate" : modal?.action === "edit" ? `${modal.kind === "electricity" ? "Electricity" : "Water"} bill · Flat ${modal.unit.flat_number}` : modal?.action === "reverse" ? "Reverse utility payment" : "Record utility payment"}>
-      {modal?.action === "import" && <ElectricityImport data={data} bills={bills} month={month} ready={ready && !error}
+    <Dialog open={!!modal} onClose={() => setModal(null)} title={modal?.action === "import" ? `Import ${modal.kind} bills` : modal?.action === "rate" ? "Default electricity rate" : modal?.action === "edit" ? `${modal.kind === "electricity" ? "Electricity" : "Water"} bill · Flat ${modal.unit.flat_number}` : modal?.action === "reverse" ? "Reverse utility payment" : "Record utility payment"}>
+      {modal?.action === "import" && <UtilityImport key={modal.kind} kind={modal.kind} data={data} bills={bills} month={month} ready={ready && !error}
         onMonthChange={setMonth} onImported={async () => { await Promise.all([refresh(), onWorkspaceRefresh()]); }} onClose={() => setModal(null)} />}
       {modal?.action === "rate" && <Form label="Save default rate" onSubmit={async (form) => {
         const rate = electricityRateSchema.safeParse(form.get("rate"));

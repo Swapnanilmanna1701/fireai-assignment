@@ -259,6 +259,9 @@ for (const width of [320, 390, 768, 1280]) {
       if (tab === "Utilities") {
         await page.getByRole("button", { name: "Import electricity CSV", exact: true }).click();
         await dialogFits();
+        await page.getByRole("tab", { name: "Water", exact: true }).click();
+        await page.getByRole("button", { name: "Import water CSV", exact: true }).click();
+        await dialogFits();
       }
     }
   });
@@ -416,7 +419,7 @@ test("Numbers tenant sheet marks a flat occupied and syncs contact updates back 
   }
   expect(imports).toBe(2);
 });
-test("monthly electricity CSV and manual bills sync totals and track collection separately", async ({ page }) => {
+test("monthly electricity and water CSV imports and manual bills sync totals and track collection separately", async ({ page }) => {
   const { today } = await signedIn(page);
   const consumption = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
   consumption.setUTCMonth(consumption.getUTCMonth() - 1);
@@ -433,7 +436,7 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
     const previous = bills.find((bill) => bill.kind === args.p_kind && bill.month === args.p_month);
     expect(args.p_version).toBe(previous?.version ?? 0);
     if (args.p_kind === "electricity") expect(args).toMatchObject({ p_units: previous ? 123.45 : 100, p_rate: 7.25, p_amount: null });
-    else expect(args).toMatchObject({ p_units: null, p_rate: null, p_amount: 250.5 });
+    else expect(args).toMatchObject({ p_units: null, p_rate: null, p_amount: previous ? 346 : 250.5 });
     const bill: UtilityBill = { id: args.p_kind, kind: args.p_kind, unit_id: args.p_unit, month: args.p_month,
       consumed_units: args.p_units, unit_rate: args.p_rate, amount: args.p_kind === "electricity" ? Math.round(args.p_units * args.p_rate * 100) / 100 : args.p_amount,
       paid_on: null, payment_mode: null, payment_note: "", version: args.p_version + 1 };
@@ -454,7 +457,7 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   await expect(section.getByText("No default rate set.", { exact: false })).toBeVisible();
   await expect(section.getByLabel("Utility usage month", { exact: true })).toHaveValue(month);
   await section.getByRole("button", { name: "Add bill", exact: true }).click();
-  await dialog.getByLabel("Consumed electricity units (kWh)", { exact: true }).fill("100");
+  await dialog.getByLabel("Consumed electricity units (kWh)", { exact: false }).fill("100");
   await dialog.getByLabel("Rate (₹ per unit / kWh)", { exact: true }).fill("7.25");
   await expect(dialog.getByRole("status")).toContainText("₹725.00");
   await dialog.getByRole("button", { name: "Save bill", exact: true }).click();
@@ -474,11 +477,29 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   await dialog.getByLabel("Water bill amount (₹)", { exact: true }).fill("250.50");
   await dialog.getByRole("button", { name: "Save bill", exact: true }).click();
   await expect(section.getByRole("table")).toContainText("₹250.50");
+  const waterFile = { name: "water Bill.csv", mimeType: "text/csv", buffer: Buffer.from("Apartment Name,Unit Number,Water Bill(Rs)\nTest property,T1,346") };
+  for (const previousAmount of ["250.50", "346.00"]) {
+    await section.getByRole("button", { name: "Import water CSV", exact: true }).click();
+    await expect(dialog).toHaveAccessibleName("Import water bills");
+    await expect(dialog.getByLabel("Import electricity rate", { exact: false })).toHaveCount(0);
+    await dialog.locator('input[type="file"]').setInputFiles(waterFile);
+    await expect(dialog.getByText(`Update unpaid bill (previously ₹${previousAmount})`)).toBeVisible();
+    await dialog.getByRole("button", { name: "Import 1 valid water bills", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText("1 water bills saved");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  }
+  expect(bills.filter((bill) => bill.kind === "water")).toHaveLength(1);
+  await expect(section.getByRole("table")).toContainText("₹346.00");
   await section.getByRole("button", { name: "Record payment", exact: true }).click();
-  await dialog.getByLabel("Payment mode", { exact: true }).selectOption("upi");
+  await dialog.getByRole("combobox", { name: "Payment mode", exact: true }).selectOption("upi");
   await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
   await expect(section.getByRole("table")).toContainText("Paid");
   await expect(section.getByRole("table")).toContainText("UPI");
+  await section.getByRole("button", { name: "Import water CSV", exact: true }).click();
+  await dialog.locator('input[type="file"]').setInputFiles(waterFile);
+  await expect(dialog.getByText(/Bill is already paid/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Import 0 valid water bills", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   await section.getByRole("button", { name: "Reverse payment", exact: true }).click();
   await dialog.getByLabel("Reason for reversal", { exact: true }).fill("Wrong payment entry");
   await dialog.getByRole("button", { name: "Reverse payment", exact: true }).click();
@@ -486,12 +507,12 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   await section.getByLabel("Utility usage month", { exact: true }).fill("2020-01");
   await expect(section.getByRole("table")).toContainText("Not entered");
   await section.getByLabel("Utility usage month", { exact: true }).fill(month);
-  await expect(section.getByRole("table")).toContainText("₹250.50");
+  await expect(section.getByRole("table")).toContainText("₹346.00");
   await section.getByRole("tab", { name: "Electricity", exact: true }).click();
   await expect(section.getByRole("table")).toContainText("₹895.01");
   await page.getByRole("button", { name: /^Rent/ }).filter({ visible: true }).click();
   const rent = page.getByRole("region", { name: "Monthly rent", exact: true });
-  await expect(rent.getByRole("tabpanel")).toContainText("₹11,145.51");
+  await expect(rent.getByRole("tabpanel")).toContainText("₹11,241.01");
   await expect(rent.getByRole("tabpanel")).toContainText("Final monthly bill");
   const pendingExport = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export month", exact: true }).click();
@@ -500,21 +521,21 @@ test("monthly electricity CSV and manual bills sync totals and track collection 
   for await (const chunk of (await exported.createReadStream())!) chunks.push(Buffer.from(chunk));
   const csv = Buffer.concat(chunks).toString("utf8");
   expect(csv).toContain('"Base rent","Electricity","Water","Total charges","Collected","Balance due","Bill status"');
-  expect(csv).toContain('"10000","895.01","250.5","11145.51","0","11145.51","Final"');
+  expect(csv).toContain('"10000","895.01","346","11241.01","0","11241.01","Final"');
   expect(csv).toContain('"Utility usage month"');
   expect(csv).toContain(`"Final","${month}-01"`);
   await rent.getByRole("button", { name: "Record rent payment", exact: true }).click();
   await dialog.getByRole("button", { name: "Save payment", exact: true }).click();
   await expect(rent.getByRole("tab", { name: "Due 1", exact: true })).toBeVisible();
-  await expect(rent.getByRole("tabpanel")).toContainText("₹1,145.51");
+  await expect(rent.getByRole("tabpanel")).toContainText("₹1,241.01");
   await rent.getByRole("button", { name: "Record electricity payment", exact: true }).click();
   await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
-  await expect(rent.getByRole("tabpanel")).toContainText("₹250.50");
+  await expect(rent.getByRole("tabpanel").locator("dt").filter({ hasText: "Balance due" }).locator("+ dd")).toHaveText("₹346");
   await rent.getByRole("button", { name: "Record water payment", exact: true }).click();
   await dialog.getByRole("button", { name: "Confirm full payment", exact: true }).click();
   await expect(rent.getByRole("tab", { name: "Paid 1", exact: true })).toBeVisible();
   await rent.getByRole("tab", { name: "Paid 1", exact: true }).click();
-  await expect(rent.getByRole("tabpanel")).toContainText("₹11,145.51");
+  await expect(rent.getByRole("tabpanel")).toContainText("₹11,241.01");
   await expect(rent.getByRole("button", { name: /Record .* payment/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
