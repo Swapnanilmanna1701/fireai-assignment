@@ -4,6 +4,12 @@ A phone-first rent and vacancy manager implementing **PRD: Bhara, Rent and Vacan
 
 Next.js App Router, TypeScript, Supabase/Postgres, React Hook Form + Zod, Recharts, Tailwind, and accessible Radix/shadcn-style controls. The database starts empty. Property names are offered as form suggestions; no apartments, tenants, units, or payments are seeded.
 
+## Application demo
+
+[Watch the Bhara application demo (MP4)](docs/bhara-demo.mp4)
+
+Download the recording if your browser does not play it directly.
+
 ## Run locally
 
 Requires Node.js 22 or newer.
