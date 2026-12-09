@@ -20,6 +20,8 @@ export default defineConfig({
       DEMO_PAYMENTS_ENABLED: "true",
       DEMO_PAYMENT_SECRET: "playwright-only-demo-secret-not-for-production",
       DEMO_PAYMENT_BASE_URL: "http://127.0.0.1:3100",
+      RAZORPAY_TEST_KEY_ID: "",
+      RAZORPAY_TEST_KEY_SECRET: "",
     },
   },
 });

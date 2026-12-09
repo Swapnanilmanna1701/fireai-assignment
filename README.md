@@ -123,7 +123,7 @@ Missing utility bills, failed utility loads, and turnover months with multiple b
 
 ## Developer payment checkout (no gateway account required)
 
-Open **Settings → Developer payments → Open sample checkout**, or visit `/pay`, to try a fictional bill without logging in or configuring credentials. The page displays a QR that opens the same checkout in a phone browser, plus simulated success and failure buttons. All simulations use one fixed recipient: **Bhara Demo Owner** (`bhara_demo_owner`). This is an internal mock gateway, not a Razorpay/Cashfree account or sandbox connection.
+Open **Settings → Developer payments → Open sample checkout**, or visit `/pay`, to try a fictional bill without logging in or configuring credentials. By default, the page displays a QR that opens the same checkout in a phone browser, plus simulated success and failure buttons. The internal mock gateway uses one fixed recipient: **Bhara Demo Owner** (`bhara_demo_owner`). To use an actual Razorpay sandbox checkout instead, configure the Test keys below.
 
 To include tenant-specific test links in manually sent, automatic, and scheduled **tenant emails**, set these server environment variables in `.env.local` or Vercel and restart/redeploy:
 
@@ -138,6 +138,21 @@ Generate a secret with `openssl rand -hex 32`; keep it server-side. Use `https:/
 On **Rent**, choose **Preview test payment → Open test checkout** to check a tenant's bill without sending an email. The owner must be signed in to create this link. Tenants only need the link: no Bhara registration. Emails label it **DEVELOPER TEST ONLY**, and all links expire within seven days. Amounts are loaded again from the server; paid, incomplete, ambiguous, or reassigned bills are refused. Tokens stay in the URL fragment and are sent to the API in a POST body. Anyone holding a valid link can view that bill's flat and amounts, so treat the link as private. Rotating the secret or disabling `DEMO_PAYMENTS_ENABLED` revokes tenant links.
 
 **No real money is transferred.** The QR opens the mock checkout; it is not a bank/UPI QR. Simulations never modify rent, utility, payment, or danger-zone records. Test receipts are deterministic, not stored, and the preview resets on reload. Do not use this as proof of payment. Live collection later requires an approved gateway account with the owner's settlement account, authenticated payment confirmations, and a durable payment ledger; adding real credentials alone does not enable it.
+
+### Razorpay Test checkout
+
+In the Razorpay dashboard, select **Test mode**, open **Account & Settings → Website and API keys**, and generate a Test key pair. Save the secret directly into `.env.local` or Vercel's server environment variables; do not commit it or paste it into chat:
+
+```dotenv
+RAZORPAY_TEST_KEY_ID=rzp_test_your_key_id
+RAZORPAY_TEST_KEY_SECRET=your_test_key_secret
+```
+
+Restart the local server or redeploy after setting both values. `/pay` then shows **Pay with Razorpay Test** instead of the mock buttons. Existing signed tenant links also use Razorpay Test mode. The sample bill needs no database access; tenant links still require the `DEMO_PAYMENT_*` settings above. Leave both Razorpay variables blank to retain the mock. Incomplete credentials and all Live keys are rejected.
+
+Orders are created server-side in INR from the current bill balance. Each order is bound to the bill link, amount, and a 30-minute expiry with a server signature. The server verifies Razorpay's checkout signature and fetches the payment to check its order, amount, currency, capture status, and refunded amount. An authorized payment is shown as **capture pending**, not successful; **Check test payment status** retries verification without creating another payment. Only a captured, unrefunded payment shows success. Use Razorpay's [test payment details](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) in checkout.
+
+These are sandbox transactions only. They appear in Razorpay's Test dashboard but never settle rent, change utility records, or send receipts from Bhara. The QR opens this checkout in a browser; it is not a UPI payment QR. Bhara does not persist sandbox receipts or configure webhooks, and reload resets the preview. Do not enable Live collections by changing keys: that requires a durable payment ledger, idempotent webhook reconciliation, and an explicit production rollout.
 
 ## Automatic owner alerts
 

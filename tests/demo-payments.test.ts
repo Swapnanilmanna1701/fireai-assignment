@@ -20,6 +20,7 @@ const post = (body: unknown) => POST(new Request("https://bhara.example.test/api
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-02-03T04:00:00Z"));
   vi.stubEnv("DEMO_PAYMENTS_ENABLED", "true"); vi.stubEnv("DEMO_PAYMENT_SECRET", secret); vi.stubEnv("DEMO_PAYMENT_BASE_URL", "https://bhara.example.test");
+  vi.stubEnv("RAZORPAY_TEST_KEY_ID", ""); vi.stubEnv("RAZORPAY_TEST_KEY_SECRET", "");
   data = reminderData();
   data.units[0].id = unit; data.tenants[0].id = tenant;
   data.tenancies[0].unit_id = unit; data.tenancies[0].tenant_id = tenant;
@@ -71,10 +72,9 @@ it("requires explicit enablement and a long secret, but permits localhost develo
   expect(demoPaymentConfig().origin).toBe("http://localhost:3000");
   expect(state.read).not.toHaveBeenCalled();
 });
-it("labels email links as tests and fixes every recipient to the one demo account", () => {
+it("labels email links as tests without promising a real collection", () => {
   expect(tenantEmailText(reminder())).toContain("DEVELOPER TEST ONLY");
   expect(tenantEmailText(reminder())).toContain("Open test checkout: https://bhara.example.test/pay#");
-  expect(tenantEmailText(reminder())).toContain(demoAccount.id);
   expect(tenantEmailText(reminder())).toContain("do not settle your actual bill");
 });
 it("offers a sample checkout and failure/success simulations without authentication or database access", async () => {
@@ -125,6 +125,21 @@ it("rechecks balances before a simulation and never records a real payment", asy
   data.utility_bills[0].paid_on = "2026-01-20";
   expect((await post({ action: "success", token: issued, expectedDue: 1114551 })).status).toBe(409);
   expect(await (await post({ action: "view", token: issued })).json()).toMatchObject({ bill: { due: 10250.50 } });
+});
+it("rechecks tenant bill balances before a Razorpay order and preserves the rent ledger", async () => {
+  const issued = token();
+  vi.stubEnv("RAZORPAY_TEST_KEY_ID", "rzp_test_unitTestOnly"); vi.stubEnv("RAZORPAY_TEST_KEY_SECRET", "test-secret");
+  const original = structuredClone(data);
+  const provider = vi.fn().mockResolvedValue(Response.json({ id: "order_test", amount: 1114551, currency: "INR" }));
+  vi.stubGlobal("fetch", provider);
+  try {
+    const response = await post({ action: "order", token: issued, expectedDue: 1114551 });
+    expect(response.status).toBe(200); expect(data).toEqual(original);
+    expect(JSON.parse(provider.mock.calls[0][1].body).amount).toBe(1114551);
+    data.utility_bills[0].paid_on = "2026-01-20";
+    expect((await post({ action: "order", token: issued, expectedDue: 1114551 })).status).toBe(409);
+    expect(provider).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); }
 });
 it.each([
   { action: "success", expectedDue: 0 }, { action: "success", expectedDue: 1.5 },

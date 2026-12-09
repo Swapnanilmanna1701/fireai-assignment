@@ -22,7 +22,7 @@ it("adds the same demo checkout to automated and scheduled tenant email delivery
   await deliverTenantReminder("tenant_email", notice, "test-link-key");
   const body = JSON.parse(request.mock.calls[0][1].body);
   expect(body.text).toContain("Open test checkout: https://bhara.example.test/pay#");
-  expect(body.text).toContain("bhara_demo_owner");
+  expect(body.text).toContain("Simulated payments do not settle your actual bill");
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it("submits email to the tenant with all amounts and an idempotency key", async () => {

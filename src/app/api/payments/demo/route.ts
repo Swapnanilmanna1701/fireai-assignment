@@ -9,13 +9,15 @@ import { tenantReminderPlan } from "@/lib/tenant-reminders";
 import { istToday, monthOf } from "@/lib/rules";
 import { cors } from "@/lib/api-cors";
 import { createDemoPaymentLink, demoAccount, demoPaymentConfig, DemoPaymentError, verifyDemoPaymentToken, type DemoCheckout } from "@/lib/demo-payment-links";
+import { createRazorpayTestOrder, razorpayTestConfig, razorpayVerificationSchema, verifyRazorpayTestPayment } from "@/lib/razorpay-test";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const inputSchema = z.discriminatedUnion("action", [
   billRequestSchema.extend({ action: z.literal("create") }),
   z.strictObject({ action: z.literal("view"), token: z.string().min(1).max(1024).optional() }),
-  z.strictObject({ action: z.enum(["success", "failure"]), token: z.string().min(1).max(1024).optional(), expectedDue: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
+  z.strictObject({ action: z.enum(["success", "failure", "order"]), token: z.string().min(1).max(1024).optional(), expectedDue: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
+  z.strictObject({ action: z.literal("verify"), token: z.string().min(1).max(1024).optional(), expectedDue: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), payment: razorpayVerificationSchema }),
 ]);
 export async function OPTIONS(request: Request) {
   return new Response(null, { status: 204, headers: cors(request) });
@@ -53,11 +55,14 @@ export async function POST(request: Request) {
       throw new DemoPaymentError(409, "The bill balance changed. Reload this page to review the latest amount.");
     const checkout: DemoCheckout = {
       account: demoAccount, bill, sample: !token,
+      gateway: razorpayTestConfig() ? "razorpay-test" : "mock",
       qr: await QRCode.toDataURL(`${origin}/pay${token ? `#${token}` : ""}`, { width: 320, margin: 4 }),
       status: action === "success" ? "simulated" : action === "failure" ? "failed" : "ready",
     };
     // shortcut: demo receipts are deterministic but not stored; live payments need a verified provider webhook and durable ledger.
     if (action === "success") checkout.receipt = `DEMO-${createHash("sha256").update(`${token ?? "sample"}:${bill.month}:${duePaise}:${demoAccount.id}`).digest("hex").slice(0, 16)}`;
+    if (action === "order") checkout.order = await createRazorpayTestOrder(duePaise, token ?? "");
+    if (input.data.action === "verify") Object.assign(checkout, await verifyRazorpayTestPayment(input.data.payment, duePaise, token ?? ""));
     return Response.json(checkout, { headers });
   } catch (error) {
     if (error instanceof DemoPaymentError || error instanceof AccessError || error instanceof BillError)

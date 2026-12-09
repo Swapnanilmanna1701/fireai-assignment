@@ -52,7 +52,7 @@ export function verifyDemoPaymentToken(token: string, now = Date.now()): Claims 
 }
 export function tenantEmailText(reminder: TenantReminder) {
   if (process.env.DEMO_PAYMENTS_ENABLED !== "true") return reminder.text;
-  return `${reminder.text}\n\nDEVELOPER TEST ONLY — no real payment\nOpen test checkout: ${createDemoPaymentLink(reminder)}\nRecipient: ${demoAccount.name} (${demoAccount.id}). No Bhara account is needed. This link expires in seven days. Simulated payments do not settle your actual bill. Contact the owner to arrange real payment.`;
+  return `${reminder.text}\n\nDEVELOPER TEST ONLY — no real payment\nOpen test checkout: ${createDemoPaymentLink(reminder)}\nNo Bhara account is needed. This link expires in seven days. Simulated payments do not settle your actual bill. Contact the owner to arrange real payment.`;
 }
 
 export type DemoCheckout = {
@@ -60,6 +60,8 @@ export type DemoCheckout = {
   bill: { apartment: string; flat: string; month: string; baseRent: number; electricity: number; water: number; total: number; paid: number; due: number };
   sample: boolean;
   qr: string;
-  status: "ready" | "simulated" | "failed";
+  gateway: "mock" | "razorpay-test";
+  status: "ready" | "simulated" | "failed" | "verified" | "authorized";
+  order?: import("./razorpay-test").RazorpayTestOrder;
   receipt?: string;
 };
