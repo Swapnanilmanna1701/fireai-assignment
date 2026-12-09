@@ -62,6 +62,7 @@ import {
   UnitForm,
 } from "./forms";
 import { HistoryChart } from "./history-chart";
+import { TenantAnalysis } from "./tenant-analysis";
 import { copy, ui } from "@/lib/copy";
 import { supabase, loadData, rpc } from "@/lib/supabase";
 import {
@@ -763,6 +764,9 @@ export default function BharaApp() {
                   footer={`${vacancies.filter((s) => s.daysVacant > 15).length} vacant for over 15 days`}
                 />
               </div>
+              <TenantAnalysis data={data} month={month} apartmentId={apartment}
+                loaded={!!accessKey && loadedFor === accessKey} stale={offline || !!syncError}
+                onDetails={(unit) => open({ kind: "detail", unit })} />
               {!data.units.length ? (
                 <section className="welcome-panel">
                   <div>
@@ -1397,17 +1401,25 @@ export default function BharaApp() {
           <div className="setup-content">
             <Smartphone size={36} />
             <h3>{ui.aHomeForYourHomes}</h3>
-            <p>
-              {ui.onAndroidOpenBharaInChromeTapThe}
-              <strong>{ui.installApp}</strong>
-              {ui.or}
-              <strong>{ui.addToHomeScreen}</strong>.
-            </p>
-            <p>
-              {ui.onIphoneOpenBharaInSafariTapShare}
-              <strong>{ui.addToHomeScreen2}</strong>
-              {ui.openTheInstalledAppToEnablePushNotifications}
-            </p>
+            <p>Install Bhara on your iPhone, iPad, or Android home screen. APK files are only for Android; iPhone and iPad use the steps below.</p>
+            <section aria-label="Install on iPhone or iPad">
+              <h4>iPhone / iPad</h4>
+              <ol>
+                <li>Open Bhara in <strong>Safari</strong>.</li>
+                <li>Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li>
+                <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+                <li>Launch <strong>Bhara</strong> from your home screen and sign in.</li>
+              </ol>
+              <p className="muted">If Add to Home Screen is missing, scroll down in the Share menu and choose Edit Actions to add it.</p>
+            </section>
+            <section aria-label="Install on Android">
+              <h4>Android</h4>
+              <ol>
+                <li>Open Bhara in <strong>Chrome</strong>.</li>
+                <li>Open the browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                <li>Confirm installation, then open <strong>Bhara</strong> from your home screen.</li>
+              </ol>
+            </section>
             <p className="muted">{ui.yourRecordsStayInYourSecureAccountYou}</p>
           </div>
         )}

@@ -907,3 +907,50 @@ test("owner schedules and cancels overdue emails in IST without sending immediat
   expect(deliveryCalls).toEqual([]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+test("dashboard shows tenant payment charts and clears danger after arrears are settled", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 320, height: 844 });
+  const { fixture, today } = await signedIn(page);
+  const month = today.slice(0, 7) + "-01";
+  const previous = shiftMonth(month, -1), older = shiftMonth(month, -2);
+  for (const [i, period] of [older, previous].entries()) {
+    fixture.rent_records.push({ ...(fixture.rent_records[0] as object), id: `old${i}`, month: period, due_date: period.slice(0, 7) + "-05" });
+    for (const bill of fixture.utility_bills.slice(0, 2) as UtilityBill[]) fixture.utility_bills.push({ ...bill, id: `${bill.kind}-old${i}`, month: shiftMonth(period, -1) });
+  }
+  Object.assign(fixture.rent_records[0] as object, { amount_due: 0 });
+  Object.assign(fixture.tenancies[0] as object, { start_date: older });
+  for (let i = 2; i <= 11; i++) {
+    fixture.units.push({ ...(fixture.units[0] as object), id: `u${i}`, flat_number: `T${i}` });
+    fixture.tenants.push({ ...(fixture.tenants[0] as object), id: `tenant${i}`, full_name: `Resident ${i}` });
+    fixture.tenancies.push({ ...(fixture.tenancies[0] as object), id: `t${i}`, tenant_id: `tenant${i}`, unit_id: `u${i}` });
+    fixture.rent_records.push({ ...(fixture.rent_records[0] as object), id: `r${i}`, tenancy_id: `t${i}`, unit_id: `u${i}`, amount_due: 10000 });
+    for (const bill of fixture.utility_bills.slice(0, 2) as UtilityBill[]) fixture.utility_bills.push({ ...bill, id: `${bill.kind}-${i}`, unit_id: `u${i}` });
+  }
+  await page.reload();
+  const analysis = page.getByRole("region", { name: "Tenant payment analysis", exact: true });
+  await expect(analysis.locator(".analysis-danger")).toHaveCount(1);
+  await expect(analysis.locator(".analysis-danger")).toContainText("2 consecutive overdue months");
+  await expect(analysis.locator(".analysis-tenant")).toHaveCount(10);
+  await expect(analysis.locator(".analysis-chart")).toContainText("Test resident");
+  await analysis.locator(".analysis-chart summary").click();
+  await expect(analysis.locator(".analysis-chart details")).toContainText("Rent due: ₹10,000");
+  await expect(analysis.locator(".analysis-chart details")).toContainText("Electricity due: ₹0");
+  await analysis.getByRole("navigation", { name: "Tenant analysis pagination" }).getByRole("button", { name: "Next" }).click();
+  await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
+  await analysis.getByRole("button", { name: "Show chart", exact: true }).click();
+  await expect(analysis.locator(".analysis-chart")).toBeFocused();
+  await expect(analysis.locator(".analysis-chart h3")).not.toContainText("Test resident");
+  await analysis.getByRole("combobox", { name: "Payment risk", exact: true }).selectOption("danger");
+  await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
+  await expect(analysis.locator(".analysis-chart h3")).toContainText("Test resident");
+  await analysis.screenshot({ path: testInfo.outputPath("tenant-analysis.png") });
+  fixture.payments.push({ id: "settled-old", rent_record_id: "old0", amount: 10000, paid_on: today, mode: "bank", voided_at: null, reference: "", note: "", void_reason: null });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(analysis.locator(".analysis-danger")).toHaveCount(0);
+  await expect(analysis.getByText("No tenants match these filters.")).toBeVisible();
+  await analysis.getByRole("combobox", { name: "Payment risk", exact: true }).selectOption("all");
+  await analysis.getByLabel("Search tenant history", { exact: true }).fill("Resident 11");
+  await expect(analysis.locator(".analysis-tenant")).toHaveCount(1);
+  await expect(analysis.locator(".analysis-chart h3")).toContainText("Resident 11");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});

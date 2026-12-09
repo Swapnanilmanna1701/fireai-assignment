@@ -113,6 +113,14 @@ All business dates use Asia/Kolkata. The combined monthly bill becomes overdue a
 
 Workspace records refresh after successful saves and automatically every **30 seconds** while the signed-in app is visible and online. Returning to the app or reconnecting triggers a refresh too. The Rent page shows the last successful sync time; failures display a warning and keep previously loaded records while access remains verified. Older responses cannot overwrite newer refreshes, and account changes invalidate pending results. Automatic sync uses authenticated polling, so no Realtime publication or new database migration is required.
 
+## Dashboard tenant payment analysis
+
+**Home → Tenant payment analysis** shows a six-month status timeline for every tenant/flat history, including former tenants and inactive flats. Select **Show chart** to see paid amounts alongside outstanding rent, electricity, and water. Expand the monthly breakdown for exact amounts across all recorded months. Search, apartment/month filters, risk filters, and ten-entry pagination keep larger portfolios manageable.
+
+**Danger zone** means the same tenant has an outstanding combined balance in at least two consecutive overdue calendar months for the same flat. A bill becomes overdue after the 5th of its rent month and includes the previous month's utilities. Partial balances and unpaid utilities count. Any remaining consecutive pair in the saved history through the selected month qualifies, even when a later month is paid. Settling either month clears that pair; reversing a payment can restore it. Missing months break a consecutive run.
+
+Missing utility bills, failed utility loads, and turnover months with multiple billed tenants are marked for review and excluded from danger-zone checks; no utility amount is guessed or assigned to a new tenant. Explicit zero utility bills count as complete. Balances use current saved payments, so this is a settlement view of past bills, not an on-time payment score or a historical snapshot as of a selected date. Future bills are excluded. The analysis is read-only and does not send notices or change tenant records.
+
 ## Automatic owner alerts
 
 The deployed web app provides `/api/cron/daily`. `vercel.json` calls it once daily at `0 4 * * *` UTC, or **09:30 IST**. The route requires `Authorization: Bearer <CRON_SECRET>`; Vercel sends this when `CRON_SECRET` is configured. Use a long random secret. The test button uses the signed-in user's Supabase bearer session, never the cron or service secret.
@@ -232,6 +240,17 @@ Settings delivery history shows **Submitted** after provider acceptance, plus th
 5. Check notification logs, all monetary totals, and RLS tests before importing production history. Reconcile one real month beside the owner's notebook before relying on it.
 
 No live database, messages, hosting deployment, or third-party accounts are created by this repository's build. Standard Next.js builds include the server routes. The service worker caches only the public offline page/icon; it never caches tenant records, authenticated HTML, or API responses. Offline payment saves are refused clearly.
+
+## Install on iPhone, iPad, or Android
+
+Bhara can be installed as a home-screen web app on both iOS/iPadOS and Android. **APK files are Android-only**; there is no iOS APK download.
+
+- **iPhone / iPad:** Open the deployed Bhara URL in Safari, tap **Share → Add to Home Screen**, enable **Open as Web App** if shown, then tap **Add**. Launch Bhara from its home-screen icon and sign in. If the action is missing, use **Edit Actions** in the Share menu. See [Apple’s installation instructions](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26).
+- **Android:** Open the deployed URL in Chrome and use the browser menu’s **Install app** or **Add to Home screen** action.
+
+The same steps appear in **Settings → Install Bhara**. iOS home-screen mode and the Apple touch icon are declared in the page metadata. Records require an internet connection; offline mode shows a connection message rather than cached tenant data. Email schedules continue running on the server when the installed app is closed.
+
+A native iOS release through TestFlight or the App Store requires a separate Xcode project and Apple signing/distribution setup; this repository does not provide a signed iOS installer.
 
 ## Android packaging
 

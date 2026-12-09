@@ -188,16 +188,6 @@ export const ui = {
     "The README includes the exact setup steps. No tenant records have been added.",
   gotIt: "Got it",
   aHomeForYourHomes: "A home for your homes.",
-  onAndroidOpenBharaInChromeTapThe:
-    "On Android, open Bhara in Chrome, tap the browser menu, then ",
-  installApp: "Install app",
-  or: " or ",
-  addToHomeScreen: "Add to Home screen",
-  onIphoneOpenBharaInSafariTapShare:
-    "On iPhone, open Bhara in Safari, tap Share, then ",
-  addToHomeScreen2: "Add to Home Screen",
-  openTheInstalledAppToEnablePushNotifications:
-    ". Open the installed app to enable push notifications.",
   yourRecordsStayInYourSecureAccountYou:
     "Your records stay in your secure account. You’ll need a connection to view or save records.",
   confirmMoveOut: "Confirm move-out",

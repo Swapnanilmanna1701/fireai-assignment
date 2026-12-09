@@ -2483,3 +2483,108 @@ hr {
 .status-filters button {
   font-size: 14px;
 }
+
+.tenant-analysis {
+  min-width: 0;
+  margin-bottom: 24px;
+}
+.tenant-analysis > p,
+.analysis-chart > p {
+  margin: 10px 0;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.analysis-summary {
+  margin: 16px 0;
+}
+.analysis-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.analysis-chart {
+  min-width: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.analysis-chart h3,
+.analysis-tenant h3,
+.analysis-tenant p,
+.analysis-chart small {
+  overflow-wrap: anywhere;
+}
+.analysis-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.analysis-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.analysis-collected { color: #246449; }
+.analysis-rent { color: #ad493c; }
+.analysis-electricity { color: #996c20; }
+.analysis-water { color: #39759a; }
+.analysis-list {
+  display: grid;
+  gap: 12px;
+}
+.analysis-tenant {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.analysis-danger {
+  border-color: #d8978d;
+  background: #fff9f7;
+}
+.analysis-tenant-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.analysis-tenant p {
+  margin: 6px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.analysis-timeline {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0;
+}
+.analysis-month {
+  min-width: 0;
+  border-radius: 6px;
+  padding: 10px 4px;
+  text-align: center;
+  font-size: 11px;
+}
+.analysis-month strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+}
+.analysis-paid { background: #e6f2e9; color: #174b36; }
+.analysis-overdue { background: #fae7e2; color: #8a342b; }
+.analysis-pending { background: #fff0d3; color: #775019; }
+.analysis-incomplete { background: #edf0f9; color: #454f7b; }
+.analysis-none { background: #f0f2ef; color: #5d685d; }
+@media (max-width: 600px) {
+  .analysis-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .analysis-timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .analysis-tenant { padding: 12px; }
+}

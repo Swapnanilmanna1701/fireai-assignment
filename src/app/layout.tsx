@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   description: "Your rentals, at a glance. A private rent and vacancy manager.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Bhara", statusBarStyle: "default" },
+  icons: { apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = {
