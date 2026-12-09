@@ -222,6 +222,25 @@ for (const width of [320, 390, 768, 1280]) {
       }
       if (width === 390) await page.screenshot({ path: testInfo.outputPath(`${tab}.png`), fullPage: true });
       if (tab === "Units") {
+        const flats = page.getByRole("region", { name: "Flats and current occupancy", exact: true });
+        if (width <= 768) {
+          expect(await flats.evaluate((element) => element.scrollWidth - element.clientWidth), "Flat details and actions must fit without horizontal scrolling").toBeLessThanOrEqual(1);
+          for (const button of await flats.getByRole("button").all()) {
+            await button.scrollIntoViewIfNeeded();
+            await expect(button).toBeInViewport({ ratio: 1 });
+            expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          }
+          if (width === 390) await flats.screenshot({ path: testInfo.outputPath("unit-card.png") });
+        } else {
+          await expect(flats.getByRole("columnheader", { name: "Monthly rent" })).toBeVisible();
+        }
+        await flats.getByRole("button", { name: "View details", exact: true }).click();
+        await dialogFits();
+        await page.getByRole("combobox", { name: "Occupancy", exact: true }).selectOption("Vacant");
+        await expect(page.getByText("No flats match your filters", { exact: true })).toBeVisible();
+        await page.getByRole("combobox", { name: "Occupancy", exact: true }).selectOption("All");
+        await page.getByLabel("Search units", { exact: true }).fill("T1");
+        await expect(flats.getByRole("rowheader", { name: "T1", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Add unit", exact: true }).click();
         await dialogFits();
       }
@@ -636,7 +655,7 @@ test("apartment management creates a building, adds its flat and controls vacanc
   expect(calls.some((call) => call.name === "create_apartment")).toBe(false);
   await dialog.getByLabel("Apartment name", { exact: true }).fill("New building");
   await dialog.getByRole("button", { name: "Add apartment", exact: true }).click();
-  await expect(page.getByLabel("Select apartment", { exact: true })).toHaveValue("a2");
+  await expect(page.getByRole("combobox", { name: "Select apartment", exact: true })).toHaveValue("a2");
   await expect(page.getByText("No flats in this apartment yet", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add unit", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Apartment name", exact: true })).toHaveValue("New building");
@@ -662,12 +681,12 @@ test("apartment management creates a building, adds its flat and controls vacanc
   await expect(row).not.toContainText("New resident");
   expect(calls.find((call) => call.name === "create_unit")?.args.p_apartment).toBe("New building");
   expect(calls.find((call) => call.name === "move_out")?.args.p_unit).toBe("u2");
-  await page.getByLabel("Select apartment", { exact: true }).selectOption("a1");
+  await page.getByRole("combobox", { name: "Select apartment", exact: true }).selectOption("a1");
   await expect(page.getByRole("rowheader", { name: "T1", exact: true })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "201", exact: true })).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: /^Units/ }).filter({ visible: true }).click();
-  await page.getByLabel("Select apartment", { exact: true }).selectOption("a2");
+  await page.getByRole("combobox", { name: "Select apartment", exact: true }).selectOption("a2");
   await expect(row.getByText("Vacant", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -735,7 +754,7 @@ test("Table 1 unit sheet fills apartment groups and uses reviewed rent settings"
     { apartment_name: "Another Building", flat_number: "101", room_type: "1BHK", allotted_rent: 8000 },
   ]);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
-  await page.getByLabel("Select apartment", { exact: true }).selectOption({ label: "New Building" });
+  await page.getByRole("combobox", { name: "Select apartment", exact: true }).selectOption({ label: "New Building" });
   await expect(page.getByRole("rowheader", { name: "101", exact: true })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "102", exact: true })).toBeVisible();
 });

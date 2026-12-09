@@ -40,7 +40,7 @@ describe("apartment and unit management", () => {
   });
   it("shows only the selected apartment's flats with separate vacancy controls", () => {
     const html = renderToStaticMarkup(createElement(UnitsManager, props));
-    expect(html).toContain("<table>");
+    expect(html).toContain('<table role="table">');
     expect(html).toContain("Flat number");
     expect(html).toContain("Flat type");
     expect(html).toContain("Recorded headcount");
@@ -56,8 +56,8 @@ describe("apartment and unit management", () => {
   it("shows imported headcounts without changing tenancy-based occupancy", () => {
     const units = data.units.map((unit, i) => ({ ...unit, resident_count: i === 0 ? 2 : 0 }));
     const html = renderToStaticMarkup(createElement(UnitsManager, { ...props, data: { ...data, units } }));
-    expect(html).toContain("<td>2</td>");
-    expect(html).toContain("<td>0</td>");
+    expect(html).toContain('Recorded headcount</span>2</td>');
+    expect(html).toContain('Recorded headcount</span>0</td>');
     expect(html).toContain("2 flats · 1 occupied · 1 vacant");
   });
   it("supports empty apartments and distinguishes loading from an empty table", () => {

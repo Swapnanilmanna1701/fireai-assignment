@@ -49,20 +49,20 @@ export function UnitsManager({ data, apartment, loaded, onSelectApartment, onMov
           <div className="section-heading"><div><h2>{apartment.name}</h2><p>{rows.length} flats · {rows.filter((row) => row.occupied).length} occupied · {rows.filter((row) => !row.occupied).length} vacant</p></div><Button variant="danger" onClick={() => onDeleteApartment(apartment)}>Delete apartment</Button></div>
           <p className="muted units-occupancy-note">Current occupancy is separate from rent payment status. Marking a flat occupied adds a resident; marking it vacant records their move-out and keeps rent history.</p>
           {!visible.length ? <div className="empty-state compact"><h3>{rows.length ? "No flats match your filters" : "No flats in this apartment yet"}</h3><p>{rows.length ? "Try a different flat number or occupancy filter." : "Choose Add unit above to create the first flat."}</p></div>
-            : <PaginatedList key={JSON.stringify([apartment?.id, status, search])} items={visible} label="Flats">{(pageRows) => <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Flats table, scroll horizontally on smaller screens">
-              <table>
+            : <PaginatedList key={JSON.stringify([apartment?.id, status, search])} items={visible} label="Flats">{(pageRows) => <div className="table-scroll units-table" tabIndex={0} role="region" aria-label="Flats and current occupancy">
+              <table role="table">
                 <caption className="sr-only">Flats and current occupancy in {apartment.name}</caption>
                 <thead><tr><th scope="col">Flat number</th><th scope="col">Flat type</th><th scope="col">Occupancy</th><th scope="col">Current resident</th><th scope="col">Recorded headcount</th><th scope="col">Monthly rent</th><th scope="col">Manage</th></tr></thead>
                 <tbody>{pageRows.map((row) => <tr key={row.unit.id}>
-                  <th scope="row">{row.unit.flat_number}</th>
-                  <td>{row.unit.unit_type}</td>
-                  <td><span className={`badge ${row.occupied ? "paid" : "vacant"}`}>{row.occupied ? "Occupied" : "Vacant"}</span></td>
-                  <td>{row.occupied ? <div><strong>{row.resident?.full_name || "Resident unavailable"}</strong>
+                  <th scope="row"><span className="unit-cell-label" aria-hidden="true">Flat number</span>{row.unit.flat_number}</th>
+                  <td><span className="unit-cell-label" aria-hidden="true">Flat type</span>{row.unit.unit_type}</td>
+                  <td><span className="unit-cell-label" aria-hidden="true">Occupancy</span><span className={`badge ${row.occupied ? "paid" : "vacant"}`}>{row.occupied ? "Occupied" : "Vacant"}</span></td>
+                  <td className="unit-resident"><span className="unit-cell-label" aria-hidden="true">Current resident</span>{row.occupied ? <div><strong>{row.resident?.full_name || "Resident unavailable"}</strong>
                     {row.resident?.phone && <div>{row.resident.phone}</div>}{row.resident?.email && <div>{row.resident.email}</div>}
                     <div>Joined {row.tenancy?.start_date}</div></div> : "No resident"}</td>
-                  <td>{row.unit.resident_count ?? "—"}</td>
-                  <td>{rupees(row.unit.allotted_rent)}</td>
-                  <td><div className="unit-table-actions">
+                  <td><span className="unit-cell-label" aria-hidden="true">Recorded headcount</span>{row.unit.resident_count ?? "—"}</td>
+                  <td><span className="unit-cell-label" aria-hidden="true">Monthly rent</span>{rupees(row.unit.allotted_rent)}</td>
+                  <td className="unit-manage"><div className="unit-table-actions">
                     <Button variant={row.occupied ? "secondary" : "primary"} onClick={() => row.occupied ? onMoveOut(row.unit) : onMoveIn(row.unit)}>{row.occupied ? "Mark vacant" : "Mark occupied"}</Button>
                     <Button variant="ghost" onClick={() => onDetails(row.unit)}>View details</Button>
                   </div></td>
