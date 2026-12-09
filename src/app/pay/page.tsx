@@ -33,6 +33,7 @@ export default function PaymentPage() {
   const [verification, setVerification] = useState<RazorpayVerification | null>(null);
   const token = useRef("");
   const submitting = useRef(false);
+  const autoOpened = useRef(false);
   useEffect(() => {
     token.current = window.location.hash.slice(1);
     const controller = new AbortController();
@@ -91,6 +92,12 @@ export default function PaymentPage() {
     }
   }
   const razorpay = checkout?.gateway === "razorpay-test";
+  useEffect(() => {
+    if (!razorpay || !razorpayReady || checkout?.status !== "ready" || autoOpened.current ||
+      new URLSearchParams(window.location.search).get("checkout") !== "razorpay") return;
+    autoOpened.current = true;
+    void payWithRazorpay();
+  });
   return <main className="demo-checkout">
     {razorpay && <Script src="https://checkout.razorpay.com/v1/checkout.js" onReady={() => setRazorpayReady(true)} onError={() => setError("Razorpay checkout could not load. Reload the page to retry.")} />}
     <a className="demo-brand" href="/">Bhara</a>
@@ -116,8 +123,8 @@ export default function PaymentPage() {
           <h2>Test payment successful</h2><p>{rupees(checkout.bill.due)} {checkout.status === "verified" ? "verified with Razorpay Test mode" : `simulated to ${checkout.account.name}`}.</p><small>Test receipt: {checkout.receipt}</small>
           <p>No money was transferred. Your actual bill and payment history remain unchanged.</p>
         </div> : <>
-          <figure className="demo-qr"><img src={checkout.qr} width={320} height={320} alt="QR code to open this test checkout on another device" />
-            <figcaption>Scan with your phone camera to open this same test bill. This is a demo checkout QR, not a UPI payment QR.</figcaption>
+          <figure className="demo-qr"><img src={checkout.qr} width={320} height={320} alt={razorpay ? "QR code to open Razorpay Test checkout" : "QR code to open this test checkout on another device"} />
+            <figcaption>{razorpay ? "Scan with your phone camera to open Razorpay Test checkout directly for this bill. No real money moves." : "Scan with your phone camera to open this same test bill. This is a demo checkout QR, not a UPI payment QR."}</figcaption>
           </figure>
           <p>Already on your phone? Use the test {razorpay ? "checkout" : "buttons"} below.</p>
           {checkout.status === "authorized" && <p role="status">Test payment authorized; capture is still pending. Check its status again without making another payment.</p>}

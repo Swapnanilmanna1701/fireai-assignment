@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
+import QRCode from "qrcode";
 import { reminderData } from "./fixtures/tenant-reminder";
 import { tenantReminderPlan } from "../src/lib/tenant-reminders";
 import { createDemoPaymentLink, demoAccount, demoPaymentConfig, tenantEmailContent, verifyDemoPaymentToken } from "../src/lib/demo-payment-links";
@@ -102,6 +103,25 @@ it("offers a sample checkout and failure/success simulations without authenticat
   expect(paid).toMatchObject({ status: "simulated", account: demoAccount, receipt: expect.stringMatching(/^DEMO-/) });
   expect((await (await post({ action: "success", expectedDue: 1114500 })).json()).receipt).toBe(paid.receipt);
   expect(state.authorize).not.toHaveBeenCalled(); expect(state.read).not.toHaveBeenCalled(); expect(state.service).not.toHaveBeenCalled();
+});
+it.each([
+  { razorpay: true, tenantBill: true }, { razorpay: true, tenantBill: false },
+  { razorpay: false, tenantBill: true }, { razorpay: false, tenantBill: false },
+])("encodes the appropriate QR destination and preserves the bill token: %j", async ({ razorpay, tenantBill }) => {
+  if (razorpay) {
+    vi.stubEnv("RAZORPAY_TEST_KEY_ID", "rzp_test_unitTestOnly"); vi.stubEnv("RAZORPAY_TEST_KEY_SECRET", "test-secret");
+  }
+  const issued = tenantBill ? token() : undefined;
+  const encode = vi.spyOn(QRCode, "toDataURL");
+  try {
+    const response = await post({ action: "view", ...(issued ? { token: issued } : {}) });
+    expect(response.status).toBe(200);
+    expect(encode).toHaveBeenCalledExactlyOnceWith(
+      `https://bhara.example.test/pay${razorpay ? "?checkout=razorpay" : ""}${issued ? `#${issued}` : ""}`,
+      expect.objectContaining({ width: 320, margin: 4 }),
+    );
+    if (issued) expect(verifyDemoPaymentToken(new URL(encode.mock.calls[0][0] as string).hash.slice(1))).toMatchObject({ unit, tenant, month });
+  } finally { encode.mockRestore(); }
 });
 it("only authenticated owners can create bill links", async () => {
   state.authorize.mockRejectedValueOnce(new AccessError(401, "Sign in again"));

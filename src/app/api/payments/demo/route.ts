@@ -53,10 +53,11 @@ export async function POST(request: Request) {
     const duePaise = Math.round(bill.due * 100);
     if (action !== "view" && input.data.expectedDue !== duePaise)
       throw new DemoPaymentError(409, "The bill balance changed. Reload this page to review the latest amount.");
+    const razorpay = Boolean(razorpayTestConfig());
     const checkout: DemoCheckout = {
       account: demoAccount, bill, sample: !token,
-      gateway: razorpayTestConfig() ? "razorpay-test" : "mock",
-      qr: await QRCode.toDataURL(`${origin}/pay${token ? `#${token}` : ""}`, { width: 320, margin: 4 }),
+      gateway: razorpay ? "razorpay-test" : "mock",
+      qr: await QRCode.toDataURL(`${origin}/pay${razorpay ? "?checkout=razorpay" : ""}${token ? `#${token}` : ""}`, { width: 320, margin: 4 }),
       status: action === "success" ? "simulated" : action === "failure" ? "failed" : "ready",
     };
     // shortcut: demo receipts are deterministic but not stored; live payments need a verified provider webhook and durable ledger.

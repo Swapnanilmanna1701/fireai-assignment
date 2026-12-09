@@ -154,7 +154,9 @@ Restart the local server or redeploy after setting both values. `/pay` then show
 
 Orders are created server-side in INR from the current bill balance. Each order is bound to the bill link, amount, and a 30-minute expiry with a server signature. The server verifies Razorpay's checkout signature and fetches the payment to check its order, amount, currency, capture status, and refunded amount. An authorized payment is shown as **capture pending**, not successful; **Check test payment status** retries verification without creating another payment. Only a captured, unrefunded payment shows success. Use Razorpay's [test payment details](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) in checkout.
 
-These are sandbox transactions only. They appear in Razorpay's Test dashboard but never settle rent, change utility records, or send receipts from Bhara. The QR opens this checkout in a browser; it is not a UPI payment QR. Bhara does not persist sandbox receipts or configure webhooks, and reload resets the preview. Do not enable Live collections by changing keys: that requires a durable payment ledger, idempotent webhook reconciliation, and an explicit production rollout.
+With Razorpay configured, scanning the QR opens Razorpay Test checkout automatically after validating the bill. The QR uses `/pay?checkout=razorpay` with the signed bill token in the URL fragment. Checkout opens once per page load; cancelling or a failed attempt leaves the payment button available for an explicit retry. Ordinary email links still show the bill before payment. Without Test keys, the QR continues to open the mock checkout.
+
+These are sandbox transactions only. They appear in Razorpay's Test dashboard but never settle rent, change utility records, or send receipts from Bhara. Scan the QR with your phone camera; it is not a UPI payment QR. Bhara does not persist sandbox receipts or configure webhooks, and reload resets the preview. Do not enable Live collections by changing keys: that requires a durable payment ledger, idempotent webhook reconciliation, and an explicit production rollout.
 
 ## Automatic owner alerts
 
