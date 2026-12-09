@@ -81,7 +81,8 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+.delivery-log:focus-visible {
   outline: 3px solid #75a78a;
   outline-offset: 3px;
 }
@@ -1328,6 +1329,12 @@ tr.chosen {
   font-size: 13px;
   line-height: 1.8;
   margin-top: 20px;
+}
+.delivery-log {
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
 }
 .delivery-log > div:not(.subtle-box) {
   display: flex;

@@ -1271,7 +1271,7 @@ export default function BharaApp() {
                   </div>
                   <Clock3 size={20} />
                 </div>
-                <div className="delivery-log">
+                <div className="delivery-log" role="region" aria-label="Delivery log entries" tabIndex={0}>
                   {data.notification_log.length ? (
                     <PaginatedList items={[...data.notification_log].sort((a, b) => b.created_at.localeCompare(a.created_at))} label="Delivery log">{(pageRows) => pageRows.map((l) => (
                         <div key={l.id}>

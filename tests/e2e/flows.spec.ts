@@ -820,6 +820,26 @@ test("a signed-in account can manage all settings and backups without roles", as
   ).toBeEnabled();
 });
 
+test("delivery log scrolls vertically and keeps every page reachable", async ({ page }) => {
+  const { fixture, today } = await signedIn(page);
+  fixture.notification_log = Array.from({ length: 21 }, (_, i) => ({ id: `log${i}`, channel: "email", status: "failed", created_at: `${today}T12:00:${String(i).padStart(2, "0")}Z`, error: `Attempt ${i}: ${"LongDeliveryError".repeat(8)}` }));
+  await page.reload();
+  await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+  const log = page.getByRole("region", { name: "Delivery log entries", exact: true });
+  expect(await log.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await log.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  expect((await log.boundingBox())!.height).toBeLessThanOrEqual(448);
+  await log.focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => log.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const pagination = log.getByRole("navigation", { name: "Delivery log pagination" });
+  await pagination.getByRole("button", { name: "Next" }).click();
+  await expect(pagination).toContainText("Showing 11–20 of 21");
+  await pagination.getByRole("button", { name: "Next" }).click();
+  await expect(log).toContainText("Attempt 0:");
+  await expect(pagination).toContainText("Showing 21–21 of 21");
+});
+
 test("pagination limits lists to ten entries and preserves filters, exports, and totals", async ({ page }) => {
   const { fixture, today } = await signedIn(page);
   const month = today.slice(0, 7) + "-01";
