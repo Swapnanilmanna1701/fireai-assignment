@@ -34,6 +34,7 @@ vi.mock("@supabase/supabase-js", () => ({
       const query = {
         select: () => query,
         order: () => query,
+        in: () => query,
         range: async () => ({ data: state.tables[table] ?? [], error: state.failTable === table ? { message: "read failed" } : null }),
         update: (values: Record<string, unknown>) => {
           update = values;
@@ -207,4 +208,14 @@ it("does not send early, after full payment, or when tenant reminders are disabl
   state.tables.rent_records[0].amount_due = 10000;
   state.tables.settings[0].tenant_reminders_enabled = false;
   await runDaily(); expect(state.tenantDeliver).not.toHaveBeenCalled();
+});
+
+it("defers automatic email to the owner's pending schedule while retaining WhatsApp reminders", async () => {
+  const data = reminderData();
+  data.settings[0].email_scheduler_checked_at = new Date().toISOString();
+  state.tables.scheduled_tenant_emails = [{ unit_id: "u", billing_month: "2026-01-01", status: "pending" }];
+  const result = await runTenantReminders(serviceClient(), data, "2026-01-06", Date.now() + 30000);
+  expect(result.sent).toBe(1);
+  expect(state.tenantDeliver).toHaveBeenCalledTimes(1);
+  expect(state.tenantDeliver.mock.calls[0][0]).toBe("tenant_whatsapp");
 });

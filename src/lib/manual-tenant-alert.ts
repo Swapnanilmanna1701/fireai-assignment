@@ -17,7 +17,7 @@ export class ManualAlertError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function loadBill(client: SupabaseClient, unitId: string, month: string): Promise<Data> {
+export async function loadBill(client: SupabaseClient, unitId: string, month: string): Promise<Data> {
   const generated = await client.rpc("ensure_rents");
   if (generated.error) throw new Error("Could not generate rents");
   const unit = await client.from("units").select("*").eq("id", unitId).maybeSingle();

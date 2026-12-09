@@ -12,7 +12,17 @@ export async function runTenantReminders(db: SupabaseClient, data: Data, today: 
   const plan = tenantReminderPlan(data, today);
   result.needsReview = plan.issues.length;
   if (!plan.overdue || data.utility_bills_error) return result;
+  const scheduled = new Set<string>();
+  if (settings.email_scheduler_checked_at) {
+    for (let start = 0; ; start += 1000) {
+      const queued = await db.from("scheduled_tenant_emails").select("unit_id,billing_month").in("status", ["pending", "sending"]).order("id").range(start, start + 999);
+      if (queued.error) throw new Error("Could not check owner-scheduled emails");
+      for (const job of queued.data) scheduled.add(`${job.unit_id}:${job.billing_month}`);
+      if (queued.data.length < 1000) break;
+    }
+  }
   const jobs = plan.reminders.flatMap((reminder) => (["tenant_email", "tenant_whatsapp"] as const).flatMap((channel) => {
+    if (channel === "tenant_email" && scheduled.has(`${reminder.unitId}:${reminder.month}`)) { result.skipped++; return []; }
     const enabled = channel === "tenant_email" ? reminder.tenant.reminder_email && reminder.tenant.email
       : reminder.tenant.reminder_whatsapp && whatsappRecipient(reminder.tenant.phone);
     if (!enabled) { result.skipped++; return []; }

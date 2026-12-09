@@ -44,6 +44,7 @@ import { MoveInDateForm } from "./move-in-date-form";
 import { TenantsManager } from "./tenants-manager";
 import { TenantImport } from "./tenant-import";
 import { TenantReminderSettings } from "./tenant-reminder-settings";
+import { EmailSchedules } from "./email-schedules";
 import { UtilityBills, UtilityPaymentForm } from "./utility-bills";
 import { startAutoRefresh } from "@/lib/auto-refresh";
 import { readPersonalDetails } from "@/lib/profile";
@@ -1062,6 +1063,7 @@ export default function BharaApp() {
           {tab === "Settings" && (
             <div className="settings-grid">
               <TenantReminderSettings data={data} onSaved={refresh} />
+              <EmailSchedules data={data} onSaved={refresh} />
               {session && (
                 <section className="panel" aria-label="Account">
                   <h2>Account</h2>

@@ -3,7 +3,8 @@ reset role;
 set request.jwt.claim.role='authenticated';
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
 set request.jwt.claim.is_anonymous='false';
-create temporary table deletion_guard(unit_id uuid references public.units(id));
+-- PostgreSQL forbids a temporary table's foreign key from referencing a permanent table.
+create table deletion_guard(unit_id uuid references public.units(id));
 do $$
 declare
   target uuid; keep uuid; first_unit uuid; second_unit uuid; inactive_unit uuid; kept_unit uuid;
@@ -105,3 +106,4 @@ reset role;
 set role anon;
 select pg_temp.must_fail('select public.delete_apartment(gen_random_uuid(),''Denied'')','permission denied');
 reset role;
+drop table deletion_guard;

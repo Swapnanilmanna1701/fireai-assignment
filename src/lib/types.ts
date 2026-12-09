@@ -73,6 +73,7 @@ export type Settings = {
   electricity_rate?: number | null;
   tenant_reminders_enabled?: boolean;
   tenant_reminders_repeat?: boolean;
+  email_scheduler_checked_at?: string | null;
 };
 export type UtilityKind = "electricity" | "water";
 export type UtilityBill = {

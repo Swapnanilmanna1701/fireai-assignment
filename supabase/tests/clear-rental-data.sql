@@ -11,7 +11,7 @@ do $$ declare relation_name text; snapshot jsonb; begin
   end loop;
 end $$;
 create temporary table previous_audit_ids as select id from public.audit_log
-where table_name not in ('units','tenants','tenancies','vacancies','rent_records','payments','utility_bills');
+where table_name not in ('units','tenants','tenancies','vacancies','rent_records','payments','utility_bills','scheduled_tenant_emails');
 create temporary table previous_notification_ids as
 select id from public.notification_log n where recipient_unit_id is null and recipient_tenant_id is null
 and channel not in ('tenant_email','tenant_whatsapp')

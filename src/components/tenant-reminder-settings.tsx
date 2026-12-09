@@ -2,10 +2,11 @@
 import { useState } from "react";
 import type { Data, Tenant } from "@/lib/types";
 import { reminderContactSchema, tenantReminderPlan, whatsappRecipient } from "@/lib/tenant-reminders";
-import { monthLabel } from "@/lib/rules";
+import { monthLabel, shiftMonth } from "@/lib/rules";
 import { rpc } from "@/lib/supabase";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
+import { PaginatedList } from "./ui/paginated-list";
 import { Field, Form } from "./forms";
 
 export function TenantReminderContactForm({ tenant, onSaved }: { tenant: Tenant; onSaved: () => Promise<void> }) {
@@ -49,7 +50,13 @@ export function TenantReminderSettings({ data, onSaved }: { data: Data; onSaved:
       </div>
       <Button variant="secondary" onClick={() => setContact(reminder.tenant)}>Edit recipient</Button>
     </div>)}
-    {plan.issues.map((issue) => <p className="error" key={issue.unitId}>{issue.label}: {issue.reason}</p>)}
+    {plan.issues.length > 0 && <details className="reminder-issues">
+      <summary>{plan.issues.length} {plan.issues.length === 1 ? "flat needs" : "flats need"} details before reminders can be sent</summary>
+      <p className="muted">Review the affected flats below. For {monthLabel(plan.month)} reminders, enter {monthLabel(shiftMonth(plan.month, -1))} electricity and water bills in Utilities, including ₹0 when there is no charge. Check recipient details in Tenants if needed.</p>
+      <PaginatedList key={plan.month} items={plan.issues} label="Reminder issues">{(issues) => issues.map((issue) => <div className="record-row" key={issue.unitId}>
+        <div><strong>{issue.label}</strong><small>{issue.reason}</small></div>
+      </div>)}</PaginatedList>
+    </details>}
     {!plan.reminders.length && !plan.issues.length && <p>No unpaid bills for the current billing month.</p>}
     <Dialog open={!!contact} onClose={() => setContact(null)} title="Edit tenant contact">
       {contact && <TenantReminderContactForm tenant={contact} onSaved={async () => { setContact(null); await onSaved(); }} />}

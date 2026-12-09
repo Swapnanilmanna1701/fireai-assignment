@@ -46,7 +46,7 @@ delete from public.tenants;
 -- Row-delete triggers retain full snapshots; clear those rental snapshots too.
 delete from public.audit_log
 where table_name in ('units','tenants','tenancies','vacancies',
-  'rent_records','payments','utility_bills');
+  'rent_records','payments','utility_bills','scheduled_tenant_emails');
 
 -- Abort rather than report success if any targeted records remain.
 do $$

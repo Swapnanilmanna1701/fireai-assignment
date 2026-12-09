@@ -97,6 +97,9 @@ try {
       )) + "\n" + (await readFile(
         new URL("../supabase/tests/move-in-date.sql", import.meta.url),
         "utf8",
+      )) + "\n" + (await readFile(
+        new URL("../supabase/tests/scheduled-emails.sql", import.meta.url),
+        "utf8",
       )),
   );
   run("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-f",

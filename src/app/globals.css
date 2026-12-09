@@ -1322,6 +1322,12 @@ tr.chosen {
   padding: 16px 0;
   font-size: 13px;
 }
+.schedule-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .pagination-controls {
   display: flex;
   flex-wrap: wrap;

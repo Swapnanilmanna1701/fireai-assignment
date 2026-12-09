@@ -840,6 +840,20 @@ test("pagination limits lists to ten entries and preserves filters, exports, and
       await expect(page.getByRole("navigation", { name: "water bills pagination" })).toContainText("Page 1 of 3");
       await expect(page.locator(selector)).toHaveCount(10);
     }
+    if (tab === "Settings") {
+      const issues = page.locator(".reminder-issues");
+      await expect(issues.locator("summary")).toHaveText("20 flats need details before reminders can be sent");
+      await expect(issues.locator(".record-row").first()).not.toBeVisible();
+      await issues.locator("summary").focus();
+      await page.keyboard.press("Enter");
+      await expect(issues.locator(".record-row")).toHaveCount(10);
+      await expect(issues.locator(".record-row").first()).toBeVisible();
+      await expect(issues.locator(".error")).toHaveCount(0);
+      await issues.getByRole("button", { name: "Next" }).click();
+      await expect(issues.getByRole("navigation")).toContainText("Showing 11–20 of 20");
+      await issues.locator("summary").click();
+      await expect(issues.locator(".record-row").first()).not.toBeVisible();
+    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }
   const logPagination = page.getByRole("navigation", { name: "Delivery log pagination" });
@@ -852,4 +866,44 @@ test("pagination limits lists to ten entries and preserves filters, exports, and
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(logPagination).toHaveCount(0);
   await expect(page.locator(".delivery-log .subtle-box")).toBeVisible();
+});
+
+test("owner schedules and cancels overdue emails in IST without sending immediately", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const { fixture, today } = await signedIn(page);
+  Object.assign(fixture.tenants[0] as object, { email: "resident@example.test", reminder_email: true });
+  fixture.scheduled_tenant_emails = [];
+  await page.reload();
+  await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+  const section = page.getByRole("region", { name: "Scheduled overdue emails" });
+  await expect(section.getByRole("button", { name: "Schedule 1 emails", exact: true })).toBeDisabled();
+  fixture.settings = [{ id: 1, email_scheduler_checked_at: new Date().toISOString() }];
+  await page.getByRole("button", { name: "Refresh schedules" }).click();
+  await expect(section.getByRole("button", { name: "Schedule 1 emails", exact: true })).toBeEnabled();
+  const later = new Date(`${today}T12:00:00Z`); later.setUTCDate(later.getUTCDate() + 10);
+  const date = later.toISOString().slice(0, 10);
+  const deliveryCalls: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("/api/alerts/")) deliveryCalls.push(request.url()); });
+  await page.route("**/rest/v1/rpc/schedule_tenant_emails", async (route) => {
+    const args = route.request().postDataJSON();
+    expect(args.p_scheduled_at).toBe(`${date}T04:00:00.000Z`);
+    expect(args.p_month).toBe(today.slice(0, 7) + "-01");
+    expect(args.p_recipients).toEqual([{ unit_id: "u1", tenant_id: "tenant1" }]);
+    fixture.scheduled_tenant_emails.push({ id: "job1", batch_id: args.p_batch, unit_id: "u1", tenant_id: "tenant1", billing_month: args.p_month, scheduled_at: args.p_scheduled_at, status: "pending", error: null });
+    await route.fulfill({ contentType: "application/json", body: "1" });
+  });
+  await page.route("**/rest/v1/rpc/cancel_scheduled_emails", async (route) => {
+    Object.assign(fixture.scheduled_tenant_emails[0] as object, { status: "cancelled" });
+    await route.fulfill({ contentType: "application/json", body: "1" });
+  });
+  await section.getByLabel("Email delivery date (IST)", { exact: true }).fill(date);
+  await section.getByLabel("Email delivery time (IST)", { exact: true }).fill("09:30");
+  await section.getByRole("button", { name: "Schedule 1 emails", exact: true }).click();
+  await expect(section.getByText(`1 emails scheduled for ${date} at 09:30 IST.`, { exact: false })).toBeVisible();
+  await section.locator("summary").click();
+  await expect(section.getByText("Test property · Flat T1")).toBeVisible();
+  await section.getByRole("button", { name: "Cancel pending emails" }).click();
+  await expect(section.getByText("cancelled", { exact: true })).toBeVisible();
+  expect(deliveryCalls).toEqual([]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
