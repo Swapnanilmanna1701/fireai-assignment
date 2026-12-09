@@ -10,7 +10,7 @@ function required(name: string) {
 }
 async function checkedFetch(url: string, init: RequestInit) {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`Provider returned HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`Provider returned HTTP ${r.status}`), { status: r.status });
   return r;
 }
 export function safePushEndpoint(endpoint: string) {
@@ -68,6 +68,7 @@ export async function sendEmail(to: string, subject: string, message: string, ke
         secure: (process.env.SMTP_PORT ?? "465") === "465",
         auth: { user: required("SMTP_USER"), pass: required("SMTP_PASSWORD") },
         connectionTimeout: 10000,
+        greetingTimeout: 10000,
         socketTimeout: 15000,
       });
       const result = await transporter.sendMail({

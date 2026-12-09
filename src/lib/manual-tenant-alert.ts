@@ -5,6 +5,7 @@ import { emptyData, type Data } from "./types";
 import { istToday, monthOf, monthLabel, shiftMonth } from "./rules";
 import { tenantReminderPlan } from "./tenant-reminders";
 import { sendEmail } from "./notifications";
+import { emailFailureMessage } from "./email-errors";
 import { serviceClient } from "./daily-job";
 import { dateSchema } from "./validation";
 
@@ -80,11 +81,10 @@ export async function sendManualTenantAlert(client: SupabaseClient, unitId: stri
   let providerId;
   try {
     providerId = await sendEmail(email.data, `Bhara · ${monthLabel(month)} rent payment reminder`, reminder.text, key);
-  } catch {
-    const failed = await db.from("notification_log").update({ status: "failed", error: "Email submission could not be confirmed. Check mail settings and the sender's Sent folder before retrying." }).eq("id", id);
-    throw new ManualAlertError(502, failed.error
-      ? "Email submission could not be confirmed and the delivery log could not be updated. Check the sender’s Sent folder before retrying."
-      : "Email submission could not be confirmed. Check mail settings and the sender’s Sent folder before retrying.");
+  } catch (error) {
+    const message = emailFailureMessage(error);
+    const failed = await db.from("notification_log").update({ status: "failed", error: message }).eq("id", id);
+    throw new ManualAlertError(502, message + (failed.error ? " The delivery log could not be updated." : ""));
   }
   const logged = await db.from("notification_log").update({ status: "sent", sent_at: new Date().toISOString(), provider_message_id: providerId ?? null, error: null }).eq("id", id);
   // Keep an accepted email reserved even if recording its receipt fails.

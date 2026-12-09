@@ -133,6 +133,21 @@ it("never contacts tenants from the owner's test button, even when enabled", asy
   expect(state.deliver).toHaveBeenCalledTimes(1);
   expect(state.tenantDeliver).not.toHaveBeenCalled();
 });
+it("records safe email diagnostics for owner tests and scheduled tenant reminders", async () => {
+  const failure = Object.assign(new Error("private-password"), { code: "EAUTH" });
+  state.deliver.mockRejectedValue(failure);
+  await runDaily(true);
+  expect(state.tables.notification_log.find((entry) => entry.channel === "email")?.error).toContain("SMTP authentication failed (EAUTH)");
+  enableTenantReminders();
+  state.tenantDeliver.mockImplementation(async (channel: string) => {
+    if (channel === "tenant_email") throw failure;
+    return "receipt";
+  });
+  await runDaily();
+  const error = state.tables.notification_log.find((entry) => entry.channel === "tenant_email")?.error;
+  expect(error).toContain("SMTP authentication failed (EAUTH)");
+  expect(error).not.toContain("private-password");
+});
 it("records each tenant/channel receipt and prevents concurrent or later same-day duplicates", async () => {
   enableTenantReminders();
   await Promise.all([runDaily(), runDaily()]);

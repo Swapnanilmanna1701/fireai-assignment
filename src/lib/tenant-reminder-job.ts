@@ -3,6 +3,7 @@ import type { Data, NotificationLog } from "./types";
 import { defaultSettings } from "./types";
 import { tenantReminderAttempt, tenantReminderPlan, whatsappRecipient } from "./tenant-reminders";
 import { deliverTenantReminder } from "./tenant-delivery";
+import { emailFailureMessage } from "./email-errors";
 
 export async function runTenantReminders(db: SupabaseClient, data: Data, today: string, deadline: number) {
   const settings = data.settings[0] ?? defaultSettings;
@@ -39,7 +40,7 @@ export async function runTenantReminders(db: SupabaseClient, data: Data, today: 
         result.sent++;
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
-        update = { status: "failed", error: /^(Set |Install |Enable |Provider returned |WhatsApp provider returned |[A-Z_]+ is not configured)/.test(message)
+        update = { status: "failed", error: channel === "tenant_email" ? emailFailureMessage(error) : /^(Set |Install |Enable |Provider returned |WhatsApp provider returned |[A-Z_]+ is not configured)/.test(message)
           ? message : "Delivery failed. Check provider configuration and recipient details." };
         result.failed++;
       }

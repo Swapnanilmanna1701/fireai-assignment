@@ -161,6 +161,8 @@ Replace the placeholders with your own values; enter the App Password without it
 
 First configure the owner's email channel in Settings and use **Send test alert** to check delivery to your own inbox. Then enable each resident's email channel and the global tenant reminder switch. Provider settings belong in the application server environment; changing Supabase Auth SMTP does not configure rental reminders.
 
+Email failures now show a safe reason beside the manual alert and in **Settings → Delivery log**: missing server settings, SMTP authentication (`EAUTH`), DNS/connection/TLS failures, timeouts, rejected sender/recipient, or a Resend HTTP status. Provider response bodies and credentials are never included. A Resend error means `RESEND_API_KEY` selected Resend instead of Gmail SMTP. Apply configuration changes to the deployed environment and redeploy; local `.env.local` is not uploaded by a Git push. Historical generic errors are unchanged. Before retrying a failed submission, check the sender's Sent folder or provider activity because a timeout can occur after acceptance.
+
 The **current month's full base rent + the previous month's electricity and water** is due on the **5th of the current month**. The daily job first sends overdue notices on the **6th at 09:30 IST** by default. For example, December's bill includes December base rent and November utilities, is due December 5, and becomes eligible for reminders December 6. Each message identifies both the base-rent and utility usage periods, all three charges, payments and balance. Fully paid bills are excluded. Owner alerts use the same monthly balances, including unpaid utilities after base rent is paid.
 
 To activate:

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { deliverTenantReminder } from "../src/lib/tenant-delivery";
 import { tenantReminderPlan } from "../src/lib/tenant-reminders";
 import { reminderData } from "./fixtures/tenant-reminder";
+import { emailFailureMessage } from "../src/lib/email-errors";
 
 const request = vi.fn();
 const reminder = () => tenantReminderPlan(reminderData(), "2026-01-06").reminders[0];
@@ -49,4 +50,11 @@ it("rejects missing provider configuration and unexpected receipts", async () =>
 it("reports HTTP errors without leaking provider responses or credentials", async () => {
   request.mockResolvedValue(new Response("private provider response", { status: 429 }));
   await expect(deliverTenantReminder("tenant_whatsapp", reminder(), "key")).rejects.toThrow(/^WhatsApp provider returned HTTP 429$/);
+});
+it("retains the Resend HTTP status for a safe delivery diagnosis", async () => {
+  request.mockResolvedValue(new Response("private provider response", { status: 403 }));
+  const error = await deliverTenantReminder("tenant_email", reminder(), "key").catch((error: unknown) => error);
+  expect(error).toMatchObject({ status: 403 });
+  expect(emailFailureMessage(error)).toContain("verified sender domain");
+  expect(emailFailureMessage(error)).not.toContain("private provider response");
 });

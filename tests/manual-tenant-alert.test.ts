@@ -134,3 +134,10 @@ it("keeps an accepted email reserved when saving its receipt fails", async () =>
   await expect(send()).rejects.toThrow("already being processed");
   expect(state.send).toHaveBeenCalledTimes(1);
 });
+it("returns and records a safe SMTP diagnosis without retrying automatically", async () => {
+  state.send.mockRejectedValueOnce(Object.assign(new Error("private-password"), { code: "EAUTH" }));
+  await expect(send()).rejects.toMatchObject({ status: 502, message: expect.stringContaining("SMTP authentication failed (EAUTH)") });
+  expect(tables.notification_log[0]).toMatchObject({ status: "failed", error: expect.stringContaining("SMTP authentication failed (EAUTH)") });
+  expect(tables.notification_log[0].error).not.toContain("private-password");
+  expect(state.send).toHaveBeenCalledTimes(1);
+});

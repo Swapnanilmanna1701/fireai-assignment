@@ -3,6 +3,7 @@ import type { Data, NotificationLog } from "./types";
 import { defaultSettings, emptyData } from "./types";
 import { alertSubjects, dueSubjects } from "./alerts";
 import { deliver } from "./notifications";
+import { emailFailureMessage } from "./email-errors";
 import { istToday } from "./rules";
 import { runTenantReminders } from "./tenant-reminder-job";
 export function serviceClient() {
@@ -135,10 +136,10 @@ export async function runDaily(test = false) {
       sent++;
     } catch (e) {
       failed++;
-      const message = (e as Error).message;
+      const message = e instanceof Error ? e.message : "";
       update = {
         status: "failed",
-        error:
+        error: channel === "email" ? emailFailureMessage(e) :
           /^(Set |Install |Enable |Unsupported |Push failed |Push provider |Provider returned |Telegram rejected |Cannot read |[A-Z_]+ is not configured)/.test(
             message,
           )
