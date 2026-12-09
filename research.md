@@ -38,7 +38,7 @@
 ### 2.3 The common gap
 
 Both options are built to **collect money or run the property**. Neither is a simple record that my father fully controls, which shows the status of all 17 units against the 5th-of-the-month deadline, accepts cash payments entered by hand, and tracks vacancy and lost rent.
-
+And also the personalized payment method and free services is one of the reason also.
 ---
 
 ## 3. Sources I Read

@@ -10,6 +10,21 @@ Next.js App Router, TypeScript, Supabase/Postgres, React Hook Form + Zod, Rechar
 
 Download the recording if your browser does not play it directly.
 
+[Personal reflection](reflection.md) — lessons learned during development.
+
+## Supplied data
+
+The original CSV files from the supplied Desktop folder are stored in [`data/`](data/), with their filenames and contents preserved.
+
+| File | Contents |
+| --- | --- |
+| [Units.csv](data/Units.csv) | Unit details, resident counts, and base rent |
+| [Tenets.csv](data/Tenets.csv) | Tenant names, contact details, and move-in dates |
+| [Electricity Bill .csv](data/Electricity%20Bill%20.csv) | Electricity consumption readings; the sheet title specifies November |
+| [water Bill.csv](data/water%20Bill.csv) | Water charges in rupees |
+
+Import **Units** first, then **Tenants**, followed by the electricity and water files under **Utilities**. Review each preview before saving; select the correct utility usage month and year, and the applicable electricity rate. Adding these files to the repository does not automatically import them into the application or sync the database.
+
 ## Run locally
 
 Requires Node.js 22 or newer.
